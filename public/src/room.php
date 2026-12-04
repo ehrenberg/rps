@@ -192,7 +192,7 @@ function rps_room_tick(array $room, int $now): array
 {
     foreach (array_keys($room['matches']) as $mid) {
         $m = $room['matches'][$mid];   // aktueller Stand (Matchende kann Folge-Matches ändern)
-        $ticked = rps_match_tick($m, $now);
+        $ticked = rps_match_tick($m, $now, $room['type'] === 'duel');
         if ($ticked !== $m) {
             $room = rps_room_put_match($room, (string) $mid, $ticked);
         }

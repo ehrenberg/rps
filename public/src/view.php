@@ -10,7 +10,7 @@ function rps_room_view(array $room, string $code, int $version, string $me, int 
     $isDuel = $room['type'] === 'duel';
     $matches = [];
     foreach ($room['matches'] as $mid => $m) {
-        $matches[$mid] = rps_match_view((string) $mid, $m);
+        $matches[$mid] = rps_match_view((string) $mid, $m, $isDuel);
     }
     return [
         'version' => $version,

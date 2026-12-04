@@ -58,7 +58,7 @@ Anfang an vollständig zeichnen.
   verdrängt `create` zuerst inaktive Lobbys (≥ 10 min), Zählen + Einfügen in einer Transaktion.
 - Kein synchrones `VACUUM` mehr, stattdessen `auto_vacuum = INCREMENTAL` + `incremental_vacuum`;
   `history` pro Match auf 50 Einträge begrenzt (älteste Unentschieden werden verdichtet).
-- Wahl-Frist 60 s, sobald der Gegner gewählt hat (gegen Blockieren durch Nicht-Wählen).
+- Wahl-Frist 60 s im Duell, sobald der Gegner gewählt hat; Turniermatches warten ohne automatische Frist.
 - Namen: unsichtbare Füllzeichen (Hangul-Filler, Braille-Leerzeichen u. a.) raus, alle Leerraumarten
   → ein Leerzeichen, ZWJ nur zwischen Emoji, NFC falls `intl` vorhanden.
 - Räume werden **24 h nach Erstellung** hart gelöscht (nicht erst 24 h nach letzter Änderung),

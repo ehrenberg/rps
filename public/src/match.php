@@ -158,13 +158,13 @@ function rps_match_compact_history(array $m): array
 }
 
 /** Lazy-Auswertung beider Fristen (Wählen und Aufdecken). */
-function rps_match_tick(array $m, int $now): array
+function rps_match_tick(array $m, int $now, bool $commitDeadlineEnabled = true): array
 {
     if ($m['end'] !== null) {
         return $m;
     }
     return $m['cur']['lockedAt'] === null
-        ? rps_match_tick_commit($m, $now)
+        ? ($commitDeadlineEnabled ? rps_match_tick_commit($m, $now) : $m)
         : rps_match_tick_reveal($m, $now);
 }
 
@@ -209,7 +209,7 @@ function rps_match_reveal_deadline(array $cur): ?int
 }
 
 /** Öffentliche Sicht – enthält für die laufende Runde NIE Züge oder Nonces. */
-function rps_match_view(string $id, array $m): array
+function rps_match_view(string $id, array $m, bool $commitDeadlineEnabled = true): array
 {
     $c = $m['cur'];
     return [
@@ -223,7 +223,7 @@ function rps_match_view(string $id, array $m): array
             'commit' => $c['commit'],
             'lockedAt' => $c['lockedAt'],
             'deadline' => rps_match_reveal_deadline($c),
-            'commitDeadline' => rps_match_commit_deadline($c),
+            'commitDeadline' => $commitDeadlineEnabled ? rps_match_commit_deadline($c) : null,
         ],
         'history' => $m['history'],
         'dropped' => $m['dropped'] ?? 0,

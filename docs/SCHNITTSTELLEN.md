@@ -281,7 +281,7 @@ und fokussiert danach die `h1`.
   "cur": {                                        // laufende Runde – NIE mit Zügen
     "committed": [true, false], "revealed": [false, false],
     "commit": ["<hex>", null], "lockedAt": null | 1764000120, "deadline": null | 1764000140,
-    "commitDeadline": null | 1764000180          // nur wenn genau einer gewählt hat: der andere muss bis dahin wählen
+    "commitDeadline": null | 1764000180          // nur im Duell: Frist, wenn genau einer gewählt hat; im Turnier immer null
   },
   "history": [ { "m": ["rock","scissors"], "n": ["<nonce>","<nonce>"], "h": ["<hex>","<hex>"], "w": 0, "f": false } ],
   "dropped": 0,                                   // verdichtete (entfernte) alte Unentschieden, s. u.
@@ -304,8 +304,9 @@ und fokussiert danach die `h1`.
   Runde wird ohne Punkt wiederholt. Endet ein Match durch eine Forfeit-Runde: `end: "forfeit"`.
 - `players` enthält auch Gegangene (`left: true`, nie `online`), außer in der Turnier-Lobby (dort entfernt).
 - Antwort von `commit`, `reveal`, `rematch`, `start`, `react`, `claim`, `leave`: `{ "ok": true, "version": 13 }`.
-- Wahl-Frist: Hat nur einer gewählt, verliert der andere nach `commitDeadline` (60 s) die Runde:
+- Wahl-Frist im Duell: Hat nur einer gewählt, verliert der andere nach `commitDeadline` (60 s) die Runde:
   history-Eintrag `{ "m": [null,null], "n": [null,null], "h": ["<hex>",null], "w": 0, "f": true }`.
+  Turniermatches haben keine automatische Wahl-Frist und warten auf den zweiten Spieler.
 - `history` hat höchstens 50 Einträge: darüber werden die ältesten Unentschieden entfernt und in
   `dropped` gezählt (Rundenzahl = `dropped + history.length`; neue Runde erkennen am besten daran).
   Entscheidende Runden werden nie entfernt.

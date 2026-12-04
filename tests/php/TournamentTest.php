@@ -321,15 +321,22 @@ function test_tournament_deadline_forfeit_advances_bracket(): void
     assert_same([$x, null], $room['matches']['m3']['p']);
 }
 
-function test_tournament_commit_deadline_unblocks_bracket(): void
+function test_tournament_commit_does_not_expire_after_sixty_seconds(): void
 {
     [$room, $ids] = t_room('tournament', 4);
     $room = rps_tournament_start($room, $ids[0]);
-    $room['matches']['m1']['target'] = 1;
-    [$x] = $room['matches']['m1']['p'];
-    [$h] = t_commit('rock');
-    $room = rps_room_commit($room, $x, $h, T0);
-    $room = rps_room_tick($room, T0 + RPS_COMMIT_SECONDS + 1);
-    assert_same('forfeit', $room['matches']['m1']['end']);
-    assert_same([$x, null], $room['matches']['m3']['p']);
+    [$x, $y] = $room['matches']['m1']['p'];
+    [$hx] = t_commit('rock');
+    $room = rps_room_commit($room, $x, $hx, T0);
+
+    $now = T0 + RPS_COMMIT_SECONDS + 1;
+    $room = rps_room_tick($room, $now);
+    assert_same(null, $room['matches']['m1']['end']);
+    assert_same([0, 0], $room['matches']['m1']['score']);
+    $view = rps_room_view($room, 'abc123', 1, $y, $now);
+    assert_same(null, $view['matches']->m1['cur']['commitDeadline']);
+
+    [$hy] = t_commit('paper');
+    $room = rps_room_commit($room, $y, $hy, $now);
+    assert_same($now, $room['matches']['m1']['cur']['lockedAt']);
 }
