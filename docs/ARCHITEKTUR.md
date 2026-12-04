@@ -230,9 +230,9 @@ Client A                          Server                         Client B
 ```
 
 - Clients decken automatisch auf, sobald sie `locked` sehen; parallel läuft der Countdown, das Ergebnis wird erst am Ende des Countdowns gezeigt.
-- **Wahl-Frist:** Sobald genau einer gewählt hat (`firstCommitAt`), hat der andere 60 s Zeit
+- **Wahl-Frist im Duell:** Sobald genau einer gewählt hat (`firstCommitAt`), hat der andere 60 s Zeit
   (`cur.commitDeadline`); sonst verliert er die Runde (`f: true`, beide Züge `null`, `h` = [Hash, null]).
-  Verhindert, dass jemand online bleibt und ein Match/Turnier durch Nicht-Wählen ewig blockiert.
+  In Turnieren gibt es keine automatische Wahl-Frist; ein Match wartet, bis beide Spieler gewählt haben.
 - **Aufdeck-Frist:** Deckt jemand 20 s nach `lockedAt` nicht auf, verliert er die Runde (`f: true`).
   Fristen werden bei jedem Request lazy ausgewertet (kein Cron nötig).
 - Clients prüfen zusätzlich selbst die Hashes des Gegners aus `history` und zeigen ein Schloss-Symbol „fair ✓“.
