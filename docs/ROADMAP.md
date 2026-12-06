@@ -34,7 +34,7 @@ Jede Phase endet mit etwas Spielbarem. Abnahme jeweils im Browser (Desktop + Han
 - [x] Lobby mit Link, Kopieren, Teilen, QR-Code
 - [x] Polling mit Backoff, Online-Anzeige, Revanche + Serie
 - [x] Emoji-Reaktionen
-- [x] Auto-Löschen nach 24 h
+- [x] Auto-Löschen (ursprünglich 24 h; seit Dezember 2026 nach Ende/Inaktivität, max. 14 Tage)
 - **Abnahme:** Zwei Browser spielen 3 Matches mit Revanche; Reload mitten im Match behält den Platz; Gegner kann über DevTools den Zug nicht vor dem eigenen Reveal sehen.
 
 ## Phase 5 – Turnier ✅

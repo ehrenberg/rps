@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createRoomStore, createRoomSession, ROOMS_KEY, ROOM_TTL_MS, summaryFromState, describeRoom, ageText, normalizeEntry,
+  createRoomStore, createRoomSession, ROOMS_KEY, ROOM_MAX_AGE_MS, expiryText, summaryFromState, describeRoom, ageText, normalizeEntry,
 } from '../../public/assets/js/rooms.js';
 import { memoryStorage, throwingStorage } from './helpers.js';
 
@@ -43,12 +43,12 @@ test('Store: anlegen, lesen, ändern, löschen – alles unter rps.rooms.v1', ()
   assert.equal(storage.getItem(ROOMS_KEY), null, 'leerer Speicher → Schlüssel weg');
 });
 
-test('Store: Einträge verfallen 24 h nach Erstellung, purge räumt auf', () => {
+test('Store: Einträge verfallen spätestens 14 Tage nach Erstellung, purge räumt auf', () => {
   const storage = memoryStorage();
   const now = clock();
   const store = createRoomStore({ storage, now, events: null });
   store.put('abc234', { token: 't', me: 'p' });
-  now.t += ROOM_TTL_MS - 1;
+  now.t += ROOM_MAX_AGE_MS - 1;
   assert.ok(store.get('abc234'));
   now.t += 1;
   assert.equal(store.get('abc234'), null);
@@ -213,6 +213,20 @@ test('describeRoom: Status in Worten', () => {
   assert.equal(describeRoom(e({ type: 'tournament', status: 'finished', champion: 'Anna', players: 5 })).text, 'Beendet – Anna gewinnt');
   assert.equal(describeRoom(e({ type: 'tournament', status: 'lobby', isHost: true, players: 2 })).who, '2 Spieler');
   assert.equal(describeRoom(e({ type: 'tournament', status: 'running', myMatch: 'm3', needsMove: true, opponent: 'Cem' })).tone, 'turn');
+});
+
+test('expiryText', () => {
+  const now = 1_000_000_000_000;
+  const at = (ms) => (now + ms) / 1000;
+  assert.equal(expiryText(null, now), null);
+  assert.equal(expiryText(undefined, now), null);
+  assert.equal(expiryText(at(30_000), now), 'läuft gleich ab');
+  assert.equal(expiryText(at(-5_000), now), 'läuft gleich ab');
+  assert.equal(expiryText(at(20 * 60_000), now), 'läuft ab in 20 Min.');
+  assert.equal(expiryText(at(5 * 3600_000), now), 'läuft ab in 5 Std.');
+  assert.equal(expiryText(at(47 * 3600_000), now), 'läuft ab in 47 Std.');
+  assert.equal(expiryText(at(3 * 86_400_000 + 5), now), 'läuft ab in 3 Tagen');
+  assert.equal(expiryText(at(7 * 86_400_000 - 10_000), now), 'läuft ab in 7 Tagen', 'frisches Turnier');
 });
 
 test('ageText', () => {

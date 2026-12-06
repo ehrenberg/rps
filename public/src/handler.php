@@ -66,7 +66,7 @@ function rps_action_create(PDO $pdo, array $in, int $now): array
     $code = rps_db_transaction($pdo, static function () use ($pdo, $room, $now): string {
         rps_db_cleanup($pdo, $now);
         rps_ensure_room_capacity($pdo, $now);
-        return rps_insert_with_new_code($pdo, $room, $now);
+        return rps_insert_with_new_code($pdo, $room, $now, rps_room_expires($room, $now, $now));
     });
     return ['code' => $code, 'token' => $token, 'me' => $me];
 }
@@ -80,11 +80,11 @@ function rps_ensure_room_capacity(PDO $pdo, int $now): void
     }
 }
 
-function rps_insert_with_new_code(PDO $pdo, array $room, int $now): string
+function rps_insert_with_new_code(PDO $pdo, array $room, int $now, int $expires): string
 {
     for ($i = 0; $i < RPS_CODE_ATTEMPTS; $i++) {
         $code = rps_new_code();
-        if (rps_db_insert_room($pdo, $code, $room, $now)) {
+        if (rps_db_insert_room($pdo, $code, $room, $now, $expires)) {
             return $code;
         }
     }
@@ -118,7 +118,7 @@ function rps_action_simple(PDO $pdo, array $in, int $now, callable $apply): arra
     return rps_with_room($pdo, $code, $now, static function (array $room) use ($token, $now, $apply): array {
         $id = rps_room_require_player($room, $token);
         $room = rps_room_tick(rps_room_touch($room, $id, $now), $now);
-        return [$apply($room, $id), static fn(int $v): array => ['ok' => true, 'version' => $v]];
+        return [rps_room_stamp_ready($apply($room, $id), $now), static fn(int $v): array => ['ok' => true, 'version' => $v]];
     });
 }
 
@@ -131,30 +131,26 @@ function rps_action_state(PDO $pdo, array $in, int $now): array
     $token = rps_valid_token($in['token'] ?? null);
     $since = isset($in['since']) && is_int($in['since']) ? $in['since'] : null;
 
-    [$room, $version, $id] = rps_room_present($pdo, $code, $token, $now);
+    [$room, $version, $id, , $expires] = rps_room_present($pdo, $code, $token, $now);
     return $since === $version
         ? rps_room_unchanged_view($room, $version, $now)
-        : rps_room_view($room, $code, $version, $id, $now);
+        : rps_room_view($room, $code, $version, $id, $now) + ['expires' => $expires];
 }
 
 /**
  * Anwesenheit eines Spielers (`state`, `watch`): liest ohne Sperre; schreibt nur in eigener kurzer
  * Transaktion, wenn Fristen fällig sind oder `seen` veraltet ist.
- * @return array{0:array,1:int,2:string,3:int} [room, version, id, updated]
+ * @return array{0:array,1:int,2:string,3:int,4:int} [room, version, id, updated, expires]
  */
 function rps_room_present(PDO $pdo, string $code, string $token, int $now): array
 {
     $loaded = rps_db_load_room($pdo, $code, $now) ?? throw rps_room_not_found();
     $id = rps_room_require_player($loaded['room'], $token);
-    [$room, $version, $updated] = [$loaded['room'], $loaded['version'], $loaded['updated']];
-    if (rps_state_update($room, $id, $now) !== $room) {
-        [$room, $version, $saved] = rps_with_room($pdo, $code, $now, static function (array $r) use ($id, $now): array {
-            $new = rps_state_update($r, $id, $now);
-            return [$new, static fn(int $nv): array => [$new, $nv, $new !== $r]];
-        });
-        $updated = $saved ? $now : $updated;
+    if (rps_state_update($loaded['room'], $id, $now) !== $loaded['room']) {
+        rps_with_room($pdo, $code, $now, static fn(array $r): array => [rps_state_update($r, $id, $now), null]);
+        $loaded = rps_db_load_room($pdo, $code, $now) ?? throw rps_room_not_found();
     }
-    return [$room, $version, $id, $updated];
+    return [$loaded['room'], $loaded['version'], $id, $loaded['updated'], $loaded['expires']];
 }
 
 /**
@@ -176,14 +172,14 @@ function rps_watch_room(PDO $pdo, array $entry, int $now): array
     try {
         $code = rps_valid_code($entry['code']);
         $token = rps_valid_token($entry['token']);
-        [$room, $version, $id, $updated] = rps_room_present($pdo, $code, $token, $now);
+        [$room, $version, $id, $updated, $expires] = rps_room_present($pdo, $code, $token, $now);
     } catch (RpsError $e) {
         return ['gone' => true, 'reason' => $e->status() === 404 ? 'notFound' : 'forbidden'];
     } catch (JsonException) {
         error_log('rps api: watch – Raumdaten nicht lesbar');
         return ['gone' => true, 'reason' => 'notFound'];
     }
-    return rps_room_summary($room, $version, $id, $updated, $entry['since']);
+    return rps_room_summary($room, $version, $id, $updated, $entry['since'], $expires);
 }
 
 /** Was `state` am Raum ändert: Fristen und ggf. seen. */
@@ -197,7 +193,7 @@ function rps_state_update(array $room, string $id, int $now): array
 
 function rps_room_not_found(): RpsError
 {
-    return new RpsError('Diesen Raum gibt es nicht (mehr). Räume werden nach 24 Stunden gelöscht.', 404);
+    return new RpsError('Diesen Raum gibt es nicht (mehr). Räume werden gelöscht, sobald sie beendet sind oder ein paar Tage ruhen.', 404);
 }
 
 /**
@@ -215,7 +211,9 @@ function rps_with_room(PDO $pdo, string $code, int $now, callable $fn): mixed
             $version++;
         }
         if ($room !== $loaded['room']) {
-            rps_db_save_room($pdo, $code, $room, $version, $now);
+            // Nur inhaltliche Änderungen (echte Aktionen) verlängern die Lebensdauer, Anwesenheit nicht.
+            $active = $version !== $loaded['version'] ? $now : $loaded['active'];
+            rps_db_save_room($pdo, $code, $room, $version, $now, $active, rps_room_expires($room, $loaded['created'], $active));
         }
         return is_callable($result) ? $result($version) : $result;
     });

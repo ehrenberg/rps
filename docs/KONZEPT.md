@@ -9,7 +9,8 @@ satte Animationen, Sound, Partikel, kurze Wege. Man öffnet einen Link und spiel
 
 1. **Sofort spielbar.** Kein Login, keine Registrierung. Nur ein Name (wird lokal gemerkt).
 2. **Fair.** Im Online-Spiel kann niemand den Zug des Gegners vorher sehen (Commit-Reveal).
-3. **Datensparsam.** Keine Cookies, keine externen CDNs/Fonts/Tracker. Räume werden nach 24 h gelöscht.
+3. **Datensparsam.** Keine Cookies, keine externen CDNs/Fonts/Tracker. Räume werden gelöscht, sobald sie beendet sind
+   (nach 24 h) oder ruhen (Duell 3 Tage, Turnier 7 Tage), spätestens nach 14 Tagen.
 4. **Läuft auf Shared Hosting.** PHP + SQLite, kurzes Polling statt WebSockets, kein Build-Schritt.
 5. **Mobil zuerst.** Bedienbar mit einem Daumen, ab 360 px Breite.
 6. **Sprache:** Oberfläche komplett auf Deutsch.

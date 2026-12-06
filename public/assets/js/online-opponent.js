@@ -15,6 +15,8 @@ import { HTTP, backoffDelay } from './net.js';
 
 /** Ab so langer Abwesenheit des Gegners darf man den Sieg beanspruchen (Server prüft selbst). */
 export const CLAIM_AFTER_MS = 45_000;
+/** Turnier: zusätzlich erst so lange nach Matchbeginn (`readyAt`, Serverzeit in s). */
+export const TOURNAMENT_CLAIM_AFTER_S = 86_400;
 const NONCE_BYTES = 16;
 
 /** Schlüssel für wasRecorded/markRecorded: Match schon in der Statistik gezählt. */
@@ -191,7 +193,9 @@ export function createOnlineOpponent({
     }
     if (status === 'offline') offlineSince ??= now();
     else offlineSince = null;
-    const claim = running && status === 'offline' && now() - offlineSince >= CLAIM_AFTER_MS;
+    const readyAt = v.match.readyAt ?? null;
+    const claimTimeOk = readyAt === null || (state.now ?? 0) >= readyAt + TOURNAMENT_CLAIM_AFTER_S;
+    const claim = running && status === 'offline' && now() - offlineSince >= CLAIM_AFTER_MS && claimTimeOk;
     if (claim !== lastClaim) {
       lastClaim = claim;
       emit('claimAvailable', { available: claim });

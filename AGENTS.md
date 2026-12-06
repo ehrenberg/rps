@@ -24,7 +24,8 @@ Shared Hosting. Details: [docs/KONZEPT.md](docs/KONZEPT.md), [docs/ARCHITEKTUR.m
 4. **Server: nur PHP 8.1+ und SQLite (PDO).** Kein Node, keine WebSockets, kein Cron voraussetzen.
 5. **Fairness:** Der Server darf einen Zug nie ausliefern, bevor beide Spieler aufgedeckt haben.
 6. **Nutzertext nie per `innerHTML`.** Immer `textContent` / DOM-APIs.
-7. **Räume werden nach 24 h gelöscht.** Keine IP-Adressen oder sonstige Kennungen speichern.
+7. **Räume werden gelöscht, sobald sie beendet sind oder ruhen** (beendet: 24 h, ohne echte Aktion: Duell 3 Tage,
+   Turnier 7 Tage, spätestens 14 Tage nach Erstellung). Keine IP-Adressen oder sonstige Kennungen speichern.
 8. **Impressum/Datenschutz nicht selbst schreiben**, nur auf bastianswelt.de verlinken.
 
 ## Arbeitsweise

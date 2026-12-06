@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOnlineOpponent, CLAIM_AFTER_MS, roundCount, newReactions, roundSentence } from '../../public/assets/js/online-opponent.js';
+import { createOnlineOpponent, CLAIM_AFTER_MS, TOURNAMENT_CLAIM_AFTER_S, roundCount, newReactions, roundSentence } from '../../public/assets/js/online-opponent.js';
 import { createRoomSession, ApiError } from '../../public/assets/js/net.js';
 import { commitHash, verifyCommit } from '../../public/assets/js/crypto.js';
 
@@ -395,6 +395,24 @@ test('Reaktion: 429 wird still ignoriert, andere Fehler gemeldet', async () => {
   t.adapter.sendReaction('🔥');
   await settle();
   assert.equal(t.last('error').message, 'Kaputt');
+});
+
+test('Turnier: Sieg erst 24 h nach Matchbeginn (readyAt) beanspruchbar', () => {
+  let clock = 0;
+  const withReady = (version, now) => {
+    const st = duel({ version });
+    st.now = now;
+    st.matches.m1.readyAt = 1000;
+    return st;
+  };
+  const t = setup(withReady(1, 1000), { now: () => clock });
+  t.adapter.updateOnline({ [A]: true, [B]: false });
+  clock = CLAIM_AFTER_MS + 1;
+  t.adapter.updateOnline({ [A]: true, [B]: false });
+  assert.notEqual(t.last('claimAvailable')?.available, true, '45 s reichen nicht');
+  t.adapter.update(withReady(2, 1000 + TOURNAMENT_CLAIM_AFTER_S));
+  t.adapter.updateOnline({ [A]: true, [B]: false });
+  assert.equal(t.last('claimAvailable').available, true);
 });
 
 test('Gegner offline → nach 45 s Sieg beanspruchbar; online → wieder weg', () => {

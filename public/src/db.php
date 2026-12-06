@@ -12,8 +12,7 @@ if (!defined('RPS_DATA_DIR')) {
 
 const RPS_DB_FILE = 'rps.sqlite';
 const RPS_DB_BUSY_MS = 3000;
-const RPS_ROOM_TTL = 86400;          // Räume sind nach 24 h weg (ab Erstellung, hart)
-const RPS_LOBBY_TTL = 3600;          // Lobby-Räume ohne Änderung so lange behalten
+const RPS_LEGACY_TTL = 86400;        // Ablauf für Räume aus der Zeit vor `expires` (alte 24-h-Regel)
 const RPS_LOBBY_EVICT_AGE = 600;     // bei vollem Limit: Lobby-Räume ab diesem Alter verdrängen
 const RPS_MAX_ROOMS = 5000;
 const RPS_VACUUM_PAGES = 64;         // freie Seiten pro incremental_vacuum
@@ -57,13 +56,24 @@ function rps_db_schema(PDO $pdo): void
         version INTEGER NOT NULL,
         created INTEGER NOT NULL,
         updated INTEGER NOT NULL,
-        status  TEXT NOT NULL DEFAULT \'lobby\'
+        status  TEXT NOT NULL DEFAULT \'lobby\',
+        active  INTEGER NOT NULL DEFAULT 0,
+        expires INTEGER NOT NULL DEFAULT 0
     )');
-    if (!in_array('status', array_column($pdo->query('PRAGMA table_info(rooms)')->fetchAll(), 'name'), true)) {
+    $columns = array_column($pdo->query('PRAGMA table_info(rooms)')->fetchAll(), 'name');
+    if (!in_array('status', $columns, true)) {
         $pdo->exec('ALTER TABLE rooms ADD COLUMN status TEXT NOT NULL DEFAULT \'lobby\'');
     }
-    $pdo->exec('CREATE INDEX IF NOT EXISTS rooms_updated ON rooms(updated)');
-    $pdo->exec('CREATE INDEX IF NOT EXISTS rooms_created ON rooms(created)');
+    if (!in_array('expires', $columns, true)) {
+        // active = letzte echte Spielaktion, expires = Löschzeitpunkt (rps_room_expires).
+        // Alte Räume behalten bis zur nächsten Aktion die alte 24-h-Regel.
+        $pdo->exec('ALTER TABLE rooms ADD COLUMN active INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE rooms ADD COLUMN expires INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('UPDATE rooms SET active = updated, expires = MIN(created, updated) + ' . RPS_LEGACY_TTL);
+    }
+    $pdo->exec('DROP INDEX IF EXISTS rooms_updated');
+    $pdo->exec('DROP INDEX IF EXISTS rooms_created');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS rooms_expires ON rooms(expires)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS rooms_status_updated ON rooms(status, updated)');
 }
 
@@ -87,14 +97,14 @@ function rps_db_transaction(PDO $pdo, callable $fn): mixed
 }
 
 /**
- * Lädt einen Raum; abgelaufene Räume (älter als 24 h) gelten als nicht vorhanden.
- * `updated` = Zeit der letzten Speicherung (auch reine seen-Updates).
- * @return array{room:array,version:int,updated:int}|null
+ * Lädt einen Raum; abgelaufene Räume (`expires` überschritten) gelten als nicht vorhanden.
+ * `updated` = Zeit der letzten Speicherung (auch reine seen-Updates), `active` = letzte echte Aktion.
+ * @return array{room:array,version:int,created:int,updated:int,active:int,expires:int}|null
  */
 function rps_db_load_room(PDO $pdo, string $code, int $now): ?array
 {
-    $st = $pdo->prepare('SELECT data, version, updated FROM rooms WHERE code = ? AND created >= ?');
-    $st->execute([$code, $now - RPS_ROOM_TTL]);
+    $st = $pdo->prepare('SELECT data, version, created, updated, active, expires FROM rooms WHERE code = ? AND expires >= ?');
+    $st->execute([$code, $now]);
     $row = $st->fetch();
     if ($row === false) {
         return null;
@@ -102,22 +112,27 @@ function rps_db_load_room(PDO $pdo, string $code, int $now): ?array
     return [
         'room' => json_decode($row['data'], true, 64, JSON_THROW_ON_ERROR),
         'version' => (int) $row['version'],
+        'created' => (int) $row['created'],
         'updated' => (int) $row['updated'],
+        'active' => (int) $row['active'],
+        'expires' => (int) $row['expires'],
     ];
 }
 
 /** Legt einen Raum an. false, wenn der Code schon vergeben ist. */
-function rps_db_insert_room(PDO $pdo, string $code, array $room, int $now): bool
+function rps_db_insert_room(PDO $pdo, string $code, array $room, int $now, int $expires): bool
 {
-    $st = $pdo->prepare('INSERT OR IGNORE INTO rooms (code, data, version, created, updated, status) VALUES (?, ?, 1, ?, ?, ?)');
-    $st->execute([$code, rps_db_encode($room), $now, $now, $room['status']]);
+    $st = $pdo->prepare('INSERT OR IGNORE INTO rooms (code, data, version, created, updated, status, active, expires)
+        VALUES (?, ?, 1, ?, ?, ?, ?, ?)');
+    $st->execute([$code, rps_db_encode($room), $now, $now, $room['status'], $now, $expires]);
     return $st->rowCount() === 1;
 }
 
-function rps_db_save_room(PDO $pdo, string $code, array $room, int $version, int $now): void
+/** @param int $active Zeit der letzten echten Aktion, $expires Löschzeitpunkt */
+function rps_db_save_room(PDO $pdo, string $code, array $room, int $version, int $now, int $active, int $expires): void
 {
-    $st = $pdo->prepare('UPDATE rooms SET data = ?, version = ?, updated = ?, status = ? WHERE code = ?');
-    $st->execute([rps_db_encode($room), $version, $now, $room['status'], $code]);
+    $st = $pdo->prepare('UPDATE rooms SET data = ?, version = ?, updated = ?, status = ?, active = ?, expires = ? WHERE code = ?');
+    $st->execute([rps_db_encode($room), $version, $now, $room['status'], $active, $expires, $code]);
 }
 
 function rps_db_encode(array $room): string
@@ -131,14 +146,14 @@ function rps_db_count_rooms(PDO $pdo): int
 }
 
 /**
- * Löscht abgelaufene Räume: älter als 24 h (ab Erstellung), 24 h unverändert oder
- * verwaiste Lobbys (1 h unverändert). Gibt danach freie Seiten schrittweise zurück.
+ * Löscht abgelaufene Räume (`expires` überschritten, siehe rps_room_expires).
+ * Gibt danach freie Seiten schrittweise zurück.
  * @return int Anzahl gelöschter Räume
  */
 function rps_db_cleanup(PDO $pdo, int $now): int
 {
-    $st = $pdo->prepare("DELETE FROM rooms WHERE created < ? OR updated < ? OR (status = 'lobby' AND updated < ?)");
-    $st->execute([$now - RPS_ROOM_TTL, $now - RPS_ROOM_TTL, $now - RPS_LOBBY_TTL]);
+    $st = $pdo->prepare('DELETE FROM rooms WHERE expires < ?');
+    $st->execute([$now]);
     $deleted = $st->rowCount();
     if ($deleted > 0) {
         rps_db_incremental_vacuum($pdo);

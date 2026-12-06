@@ -117,11 +117,13 @@ createRoomSession(storage|store?) → { store, get/set/clear(code), get/set/clea
 summaryFromState(state, me) → Summary   // wie `watch`, aus einem vollen `state` (Raum-Screen merkt sie sich)
 describeRoom(entry) → { text, tone: 'wait'|'turn'|'run'|'done', who }  // „Wartet auf Gegner …“, „Ben will Revanche“ …
 ageText(ms) → „gerade eben“ | „vor 5 Min.“ | „vor 3 Std.“
-ROOMS_KEY = 'rps.rooms.v1', ROOM_TTL_MS = 24 h
+expiryText(expires, nowMs) → „läuft ab in 3 Tagen“ | „… in 5 Std.“ | „… in 20 Min.“ | „läuft gleich ab“ | null
+ROOMS_KEY = 'rps.rooms.v1', ROOM_MAX_AGE_MS = 14 Tage
 ```
 Eintrag je Code: `{ code, token, me, type, role: 'host'|'player'|'spectator', variant, bestOf, host (Name),
 opponent (Name), stage („Halbfinale“), created, opened, pending, recorded[], notified[], alerts[{kind,text,at}],
-summary }`. Verfällt 24 h nach `created`; jeder Zugriff liest frisch (mehrere Tabs = derselbe Spieler).
+summary }`. Lebt so lange wie der Raum auf dem Server (Wächter entfernt verschwundene Räume),
+spätestens 14 Tage nach `created`; jeder Zugriff liest frisch (mehrere Tabs = derselbe Spieler).
 Speicher voll → beendete Räume und lange Listen werden zuerst geopfert; gesperrter Speicher wirft nie.
 
 ### `watcher.js` (DOM-frei) – Hintergrund-Wächter
@@ -259,6 +261,7 @@ und fokussiert danach die `h1`.
 ```jsonc
 {
   "version": 12, "now": 1764000123,          // Serverzeit (Unix-Sekunden)
+  "expires": 1764259300,                    // Löschzeitpunkt des Raums (Unix-Sekunden)
   "code": "k7f3qa", "type": "duel" | "tournament",
   "variant": "classic" | "lizard", "bestOf": 3 | 5,
   "status": "lobby" | "running" | "finished",
@@ -287,7 +290,8 @@ und fokussiert danach die `h1`.
   "dropped": 0,                                   // verdichtete (entfernte) alte Unentschieden, s. u.
   "winner": null | 0 | 1,
   "end": null | "score" | "forfeit" | "bye" | "claim" | "leave",
-  "from": null | ["m1", "m2"]                    // Turnier ab Runde 2: Sieger dieser Matches rücken hier ein
+  "from": null | ["m1", "m2"],                   // Turnier ab Runde 2: Sieger dieser Matches rücken hier ein
+  "readyAt": null | 1764000000                   // Turnier: seit wann beide Plätze besetzt sind (Claim ab +24 h)
 }
 ```
 - **Turnierbaum:** `bracket` enthält ab dem Start den *kompletten* Baum. Spätere Runden sind
@@ -355,10 +359,11 @@ und fokussiert danach die `h1`.
       "needsMove": true,         // myMatch existiert und ich habe in der laufenden Runde noch nicht gewählt
       "rematchWanted": true,     // Duell: Match vorbei, Gegner will Revanche, ich noch nicht
       "champion": "Anna" | null, // Turnier beendet: Name
-      "updated": 1764000100      // letzte Speicherung des Raums (auch reine seen-Updates)
+      "updated": 1764000100,     // letzte Speicherung des Raums (auch reine seen-Updates)
+      "expires": 1764259300      // Löschzeitpunkt des Raums (Unix-Sekunden)
     },
     "m2p4xa": { "version": 7, "unchanged": true },          // since == version
-    "zzzzzz": { "gone": true, "reason": "notFound" },       // unbekannt oder nach 24 h gelöscht
+    "zzzzzz": { "gone": true, "reason": "notFound" },       // unbekannt oder abgelaufen/gelöscht
     "q9w8e7": { "gone": true, "reason": "forbidden" },      // Token unbekannt, Code/Token-Format ungültig
     "abc234": { "gone": true, "reason": "left" }            // ich habe den Raum verlassen
   }
@@ -384,7 +389,7 @@ createOnlineOpponent({ code, token, me, kind: 'duel'|'tournament', state, matchI
                        now?, commitHash?, makeNonce?, timers? }) → Adapter & {
   update(state),            // neuer Server-Zustand (onState des Pollers)
   updateOnline(map),        // { p_id: bool } aus jeder Poll-Antwort (auch „unchanged“)
-  claim() → Promise,        // Sieg beanspruchen (Server prüft 45 s)
+  claim() → Promise,        // Sieg beanspruchen (Server prüft 45 s, im Turnier zusätzlich 24 h ab readyAt)
   markRecorded(recordId),   // Match gezählt (session.markRecorded) → später `replay: true`
   matchId,                  // verfolgtes Match (Duell: state.current, Turnier: festes myMatch)
 }
@@ -436,7 +441,7 @@ Ablauf einer Runde:
 
 Weitere Ereignisse: `opponentStatus` (`choosing`/`ready`/`offline`/`left`), `deadline`
 (`{ seconds, who: 'reveal'|'commit'|'oppCommit' }` aus `cur.deadline` bzw. `cur.commitDeadline`),
-`claimAvailable` (Gegner ≥ 45 s offline), `reaction` (nur neue IDs), `moveRestored` (Reload nach
+`claimAvailable` (Gegner ≥ 45 s offline; im Turnier erst ab `readyAt` + 24 h), `reaction` (nur neue IDs), `moveRestored` (Reload nach
 eigenem Commit), `error` (deutscher Text; Reaktionen mit 429 werden still ignoriert).
 
 Reload: Token + ID im Raum-Eintrag (`rps.rooms.v1`) behalten den Platz – auch in einem zweiten Tab; `matchStart` liefert `score` und

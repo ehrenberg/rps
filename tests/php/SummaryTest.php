@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 
 const T_SUMMARY_KEYS = ['version', 'type', 'variant', 'bestOf', 'status', 'me', 'isHost', 'players', 'spectator',
-    'left', 'opponent', 'myMatch', 'needsMove', 'rematchWanted', 'champion', 'updated'];
+    'left', 'opponent', 'myMatch', 'needsMove', 'rematchWanted', 'champion', 'updated', 'expires'];
 
 function test_summary_duel_lobby(): void
 {
@@ -16,7 +16,7 @@ function test_summary_duel_lobby(): void
         'version' => 1, 'type' => 'duel', 'variant' => 'lizard', 'bestOf' => 5, 'status' => 'lobby',
         'me' => $a, 'isHost' => true, 'players' => 1, 'spectator' => false, 'left' => false,
         'opponent' => null, 'myMatch' => null, 'needsMove' => false, 'rematchWanted' => false,
-        'champion' => null, 'updated' => T0 + 7,
+        'champion' => null, 'updated' => T0 + 7, 'expires' => null,
     ], $s);
 }
 

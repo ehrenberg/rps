@@ -40,7 +40,7 @@ rps/
 │   │       ├── online-opponent.js Adapter: Online-Gegner (Commit-Reveal über API)
 │   │       ├── ai.js           Computer-Stufen
 │   │       ├── net.js          API-Client, Polling mit Backoff
-│   │       ├── rooms.js        offene Räume „Meine Spiele“ (localStorage rps.rooms.v1, 24 h), Raum-Session
+│   │       ├── rooms.js        offene Räume „Meine Spiele“ (localStorage rps.rooms.v1), Raum-Session
 │   │       ├── watcher.js      Hintergrund-Wächter: watch-Sammelabfrage, Ereignisse erkennen
 │   │       ├── notify.js       System-Benachrichtigung (Notification API) + blinkender Tab-Titel
 │   │       ├── bracket.js      Turnierbaum-Layout und Match-Status (DOM-frei)
@@ -95,9 +95,13 @@ CREATE TABLE rooms (
   data     TEXT NOT NULL,         -- JSON, siehe unten
   version  INTEGER NOT NULL,      -- +1 bei jeder Änderung
   created  INTEGER NOT NULL,      -- Unix-Zeit
-  updated  INTEGER NOT NULL
+  updated  INTEGER NOT NULL,      -- letzte Speicherung (auch reine seen-Updates)
+  status   TEXT NOT NULL,         -- Kopie von data.status
+  active   INTEGER NOT NULL,      -- letzte echte Aktion (Speichern mit version +1)
+  expires  INTEGER NOT NULL       -- Löschzeitpunkt, siehe „Aufräumen“
 );
-CREATE INDEX rooms_updated ON rooms(updated);
+CREATE INDEX rooms_expires ON rooms(expires);
+CREATE INDEX rooms_status_updated ON rooms(status, updated);
 ```
 
 Jede schreibende Aktion: `BEGIN IMMEDIATE` → Raum laden → ändern → speichern → `COMMIT`.
@@ -149,7 +153,8 @@ Datenpfad: Konstante `RPS_DATA_DIR` (vorher definierbar), sonst Umgebungsvariabl
                                        // w: 0/1 = Sieger, -1 = unentschieden (Runde wird wiederholt)
   "winner": null,                      // 0 | 1
   "end": null,                         // "score" | "forfeit" | "bye" | "claim" | "leave"
-  "from": null                         // Turnier-Platzhalter: ["m1","m2"] = Sieger dieser Matches
+  "from": null,                        // Turnier-Platzhalter: ["m1","m2"] = Sieger dieser Matches
+  "readyAt": 1764000000                // Turnier: Zeit, ab der beide Plätze besetzt sind (Claim-Frist)
 }
 ```
 
@@ -176,7 +181,7 @@ Datenpfad: Konstante `RPS_DATA_DIR` (vorher definierbar), sonst Umgebungsvariabl
 - Beim Erstellen/Beitreten erzeugt der Server eine öffentliche ID (`p_xxxx`) und ein geheimes
   **Token** (32 Byte, hex). Gespeichert wird nur `hash('sha256', token)`.
 - Der Client legt Token + ID in `localStorage` unter `rps.rooms.v1` ab (ein Eintrag je Raumcode,
-  verfällt 24 h nach Erstellung). Reload, neuer Tab und Browser-Neustart behalten den Platz; der gleiche
+  verfällt mit dem Raum, spätestens 14 Tage nach Erstellung). Reload, neuer Tab und Browser-Neustart behalten den Platz; der gleiche
   Link in einem zweiten Tab ist derselbe Spieler (zwei Spieler im selben Browser: privates Fenster).
   Alte `sessionStorage`-Einträge (`rps.token.<code>` …) werden beim Start übernommen. Keine Cookies.
 - „Meine Spiele“ listet alle Einträge; ein Hintergrund-Wächter fragt sie per `watch` ab (4 s, versteckt 15 s,
@@ -193,14 +198,14 @@ Fehler: HTTP-Status + `{"error":"text"}` (deutscher Text, direkt anzeigbar).
 | `create` | `type, name, variant?, bestOf?` | Neuer Raum, Ersteller = Host (Default `classic`, 3). → `{code, token, me}` |
 | `info` | `code` | Nur lesend, ohne Token: öffentliche Rauminfo für die Einladungsseite (keine IDs/Tokens). → `{code, type, variant, bestOf, status, hostName, players, maxPlayers, joinable, spectate, names?}` |
 | `join` | `code, name` | Raum beitreten (Duell max. 2, Turnier max. 16 Teilnehmer; im laufenden/beendeten oder vollen Turnier → Zuschauer, insgesamt max. 32). → `{token, me, spectator}` |
-| `state` | `code, token, since?` | Wertet Fristen aus, aktualisiert `seen` (nur wenn > 5 s alt, ohne `version` zu erhöhen), liefert Sicht des Spielers. Bei `since == version` nur `{version, unchanged:true, now, online:{…}}` |
+| `state` | `code, token, since?` | Wertet Fristen aus, aktualisiert `seen` (nur wenn > 5 s alt, ohne `version` zu erhöhen), liefert Sicht des Spielers (mit `expires`). Bei `since == version` nur `{version, unchanged:true, now, online:{…}}` |
 | `watch` | `rooms: [{code, token, since?}]` (1–10) | Sammelabfrage für „Meine Spiele“: je Raum wie `state` (Fristen, `seen`, eigene kurze Transaktion), aber nur Kurzfassung. → `{now, rooms:{<code>: Summary \| {version, unchanged:true} \| {gone:true, reason}}}`; `reason` = `notFound` / `forbidden` / `left`. Nur Strukturfehler → 400 (mehr als 10 → „Zu viele Räume auf einmal.“) |
 | `commit` | `code, token, hash` | Verdeckter Zug für laufende Runde des eigenen Matches → `{ok, version}` |
 | `reveal` | `code, token, move, nonce` | Aufdecken; Server prüft `sha256(move + ":" + nonce) == commit` → `{ok, version}` |
 | `rematch` | `code, token` | Duell: Revanche-Wunsch; wenn beide → neues Match → `{ok, version}` |
 | `start` | `code, token` | Turnier: nur Host, ab 3 Spielern; auch für „neues Turnier“ → `{ok, version}` |
 | `react` | `code, token, emoji` | Emoji aus `👍 😂 😱 🔥 😭 🤝 👏 😈`, max. 1 pro Sekunde pro Spieler (auch Zuschauer) → `{ok, version}` |
-| `claim` | `code, token` | Sieg im eigenen Match beanspruchen, wenn Gegner > 45 s nicht gesehen → `{ok, version}` |
+| `claim` | `code, token` | Sieg im eigenen Match beanspruchen, wenn Gegner > 45 s nicht gesehen; im Turnier zusätzlich frühestens 24 h nach Matchbeginn (`readyAt`) → `{ok, version}` |
 | `leave` | `code, token` | Raum verlassen (laufendes Match verloren; Host-Rolle wandert weiter) → `{ok, version}` |
 
 Statuscodes: `400` ungültige Eingabe, `403` Token unbekannt / nicht Host, `404` Raum fehlt,
@@ -230,6 +235,9 @@ Client A                          Server                         Client B
 ```
 
 - Clients decken automatisch auf, sobald sie `locked` sehen; parallel läuft der Countdown, das Ergebnis wird erst am Ende des Countdowns gezeigt.
+- **Turnier asynchron:** Matches eines Turniers können über Tage verteilt stattfinden. Gespielt wird ein Match
+  live (beide gleichzeitig da); den Sieg beanspruchen kann man erst, wenn der Gegner > 45 s weg ist **und** das Match
+  seit mindestens 24 h bereitsteht (`readyAt`).
 - **Wahl-Frist im Duell:** Sobald genau einer gewählt hat (`firstCommitAt`), hat der andere 60 s Zeit
   (`cur.commitDeadline`); sonst verliert er die Runde (`f: true`, beide Züge `null`, `h` = [Hash, null]).
   In Turnieren gibt es keine automatische Wahl-Frist; ein Match wartet, bis beide Spieler gewählt haben.
@@ -249,14 +257,19 @@ Client A                          Server                         Client B
   Body-Limit von 4 KB bleibt.
 - Bei Netzwerkfehlern: Backoff bis 10 s, Hinweis „Verbindung wird wiederhergestellt …“.
 
-## Aufräumen (24 h)
+## Aufräumen (nach Ende oder Inaktivität)
 
-- Bei jedem `create` und zusätzlich mit 5 % Wahrscheinlichkeit bei anderen Requests wird gelöscht:
-  Räume, die **vor mehr als 24 h erstellt** wurden (hart, auch wenn noch gespielt wird),
-  Räume, die 24 h unverändert sind, und Lobby-Räume (`status = 'lobby'`), die 60 min unverändert sind.
-  Abgelaufene Räume gelten schon beim Laden als nicht vorhanden (404), auch vor dem Aufräumen.
-- Die Spalte `status` (Kopie von `data.status`) erlaubt diese Abfragen ohne JSON-Parsing;
-  alte Datenbanken bekommen sie automatisch per `ALTER TABLE`.
+- Jeder Raum hat einen Löschzeitpunkt `expires` (`rps_room_expires`), neu berechnet bei jedem Speichern:
+  - **beendet** (Turnier `finished`, Duell verlassen oder aktuelles Match vorbei): 24 h nach der letzten Aktion,
+  - sonst (Lobby oder laufend): **Duell 3 Tage, Turnier 7 Tage** nach der letzten echten Aktion,
+  - in jedem Fall **höchstens 14 Tage** nach Erstellung.
+- „Echte Aktion“ = Speichern mit `version + 1` (Beitritt, Wählen, Aufdecken, Revanche, Start, Reaktion,
+  Claim, Verlassen und daraus folgende Fristen). Reine Anwesenheit (`seen` über `state`/`watch`) verlängert nichts.
+- Bei jedem `create` und zusätzlich mit 5 % Wahrscheinlichkeit bei anderen Requests werden Räume mit
+  `expires < now` gelöscht. Abgelaufene Räume gelten schon beim Laden als nicht vorhanden (404), auch vor dem Aufräumen.
+  `state` und `watch` liefern `expires`, „Meine Spiele“ zeigt daraus „läuft ab in …“.
+- Die Spalten `status`, `active` und `expires` erlauben diese Abfragen ohne JSON-Parsing; alte Datenbanken
+  bekommen sie automatisch per `ALTER TABLE` (bestehende Räume behalten bis zur nächsten Aktion die alte 24-h-Frist).
 - `PRAGMA secure_delete = ON` (gelöschte Inhalte werden überschrieben),
   `PRAGMA auto_vacuum = INCREMENTAL` (wirkt nur bei neu angelegter DB-Datei); nach jedem Aufräumen
   mit Treffern `PRAGMA incremental_vacuum(64)` statt eines blockierenden `VACUUM`.

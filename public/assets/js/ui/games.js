@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { screenLayout, confirmDialog } from './components.js';
 import { showToast, showError } from './toast.js';
 import { roomUrl } from './share.js';
-import { describeRoom, ageText, sharedRoomStore } from '../rooms.js';
+import { describeRoom, ageText, expiryText, sharedRoomStore } from '../rooms.js';
 import { api } from '../net.js';
 import { leaveClearsSession } from '../room-flow.js';
 import { VARIANT_NAMES } from '../rules.js';
@@ -30,6 +30,7 @@ function metaText(entry, now) {
     variant ? VARIANT_NAMES[variant] ?? variant : null,
     bestOf ? `Best of ${bestOf}` : null,
     `erstellt ${ageText(now - entry.created)}`,
+    expiryText(entry.summary?.expires, now),
   ].filter(Boolean).join(' · ');
 }
 
@@ -50,7 +51,7 @@ async function shareLink(code) {
 
 export function render({ rooms = sharedRoomStore(), watcher = null, announce = () => {} }) {
   const { el, body, heading } = screenLayout({
-    id: 'games', title: 'Meine Spiele', subtitle: 'Deine offenen Duelle und Turniere (24 Stunden lang)',
+    id: 'games', title: 'Meine Spiele', subtitle: 'Deine offenen Duelle und Turniere',
   });
   const list = h('ul', { class: 'games', 'aria-labelledby': heading.id });
   const empty = h('div', { class: 'games-empty glass', hidden: true },
