@@ -292,12 +292,40 @@ function test_tournament_host_leaves_running_passes_host(): void
 function test_tournament_claim_in_tournament(): void
 {
     [$room, $ids] = t_room('tournament', 4);
-    $room = rps_tournament_start($room, $ids[0]);
+    $room = rps_room_stamp_ready(rps_tournament_start($room, $ids[0]), T0);
     [$x, $y] = $room['matches']['m1']['p'];
-    $now = T0 + RPS_CLAIM_SECONDS + 1;
+    assert_same(T0, $room['matches']['m1']['readyAt']);
+    // 45 s Abwesenheit reichen im Turnier nicht: erst 24 h nach Matchbeginn.
+    $early = T0 + RPS_CLAIM_SECONDS + 1;
+    assert_rps_error(static fn() => rps_room_claim(rps_room_touch($room, $x, $early), $x, $early), 409, '24 Stunden');
+    $now = T0 + RPS_TOURNAMENT_CLAIM_SECONDS;
     $room = rps_room_claim(rps_room_touch($room, $x, $now), $x, $now);
     assert_same('claim', $room['matches']['m1']['end']);
     assert_same([$x, null], $room['matches']['m3']['p']);
+}
+
+function test_tournament_claim_needs_absent_opponent_even_after_24h(): void
+{
+    [$room, $ids] = t_room('tournament', 4);
+    $room = rps_room_stamp_ready(rps_tournament_start($room, $ids[0]), T0);
+    [$x, $y] = $room['matches']['m1']['p'];
+    $now = T0 + RPS_TOURNAMENT_CLAIM_SECONDS + 100;
+    $room = rps_room_touch(rps_room_touch($room, $y, $now - 10), $x, $now);
+    assert_rps_error(static fn() => rps_room_claim($room, $x, $now), 409, '45 s');
+}
+
+function test_tournament_stamp_ready_marks_new_playable_matches(): void
+{
+    [$room, $ids] = t_room('tournament', 4);
+    $room = rps_room_stamp_ready(rps_tournament_start($room, $ids[0]), T0);
+    assert_same(null, $room['matches']['m3']['readyAt'] ?? null, 'Platzhalter ohne Spieler');
+    $room = t_win_match($room, 'm1', $room['matches']['m1']['p'][0]);
+    $room = t_win_match($room, 'm2', $room['matches']['m2']['p'][0]);
+    $room = rps_room_stamp_ready($room, T0 + 500);
+    assert_same(T0 + 500, $room['matches']['m3']['readyAt']);
+    assert_same(T0, $room['matches']['m1']['readyAt'], 'bestehender Wert bleibt');
+    [$duel] = t_room('duel', 2);
+    assert_same($duel, rps_room_stamp_ready($duel, T0), 'Duell unverändert');
 }
 
 function test_tournament_round_null_in_lobby(): void

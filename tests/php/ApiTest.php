@@ -262,13 +262,17 @@ function test_api_tournament_flow(): void
     assert_same(7, count((array) $s['matches']));
 }
 
-/** Raumzeilen direkt anlegen (Testaufbau): [code => [status, created, updated]]. */
+/**
+ * Raumzeilen direkt anlegen (Testaufbau): [code => [status, created, updated, expires?]].
+ * Ohne expires: weit in der Zukunft.
+ */
 function t_seed_rooms(PDO $pdo, array $rows): void
 {
     $pdo->exec('BEGIN');
-    $st = $pdo->prepare('INSERT INTO rooms (code, data, version, created, updated, status) VALUES (?, ?, 1, ?, ?, ?)');
-    foreach ($rows as $code => [$status, $created, $updated]) {
-        $st->execute([(string) $code, '{}', $created, $updated, $status]);
+    $st = $pdo->prepare('INSERT INTO rooms (code, data, version, created, updated, status, active, expires) VALUES (?, ?, 1, ?, ?, ?, ?, ?)');
+    foreach ($rows as $code => $row) {
+        [$status, $created, $updated] = $row;
+        $st->execute([(string) $code, '{}', $created, $updated, $status, $updated, $row[3] ?? $updated + RPS_ROOM_MAX_AGE]);
     }
     $pdo->exec('COMMIT');
 }
@@ -279,28 +283,92 @@ function t_room_codes(PDO $pdo): array
     return array_map('strval', $codes);
 }
 
-function test_api_cleanup_rules(): void
+function test_api_cleanup_deletes_expired_rooms(): void
 {
     $pdo = t_pdo();
-    $now = T0 + 2 * RPS_ROOM_TTL;
+    $now = T0 + RPS_ROOM_MAX_AGE;
     t_seed_rooms($pdo, [
-        'aaaaaa' => ['running', $now - 100, $now],                                   // bleibt
-        'bbbbbb' => ['running', $now - RPS_ROOM_TTL - 1, $now],                      // 24 h ab Erstellung → weg
-        'cccccc' => ['lobby', $now - RPS_LOBBY_TTL - 10, $now - RPS_LOBBY_TTL - 1],  // verwaiste Lobby → weg
-        'dddddd' => ['lobby', $now - RPS_LOBBY_TTL - 10, $now - RPS_LOBBY_TTL + 10], // bleibt
-        'eeeeee' => ['finished', $now - 1000, $now - 1000],                          // bleibt
-        'ffffff' => ['running', $now - 1000, $now - RPS_ROOM_TTL - 1],               // 24 h unverändert → weg
+        'aaaaaa' => ['running', $now - 100, $now, $now],          // läuft genau jetzt ab → bleibt noch
+        'bbbbbb' => ['running', $now - 100, $now, $now - 1],      // abgelaufen → weg
+        'cccccc' => ['lobby', $now - 5000, $now - 5000, $now + 1], // ruhende Lobby → bleibt (keine 60-min-Regel mehr)
+        'dddddd' => ['finished', $now - 1000, $now - 1000, $now - 5], // → weg
     ]);
-    assert_same(3, rps_db_cleanup($pdo, $now));
-    assert_same(['aaaaaa', 'dddddd', 'eeeeee'], t_room_codes($pdo));
+    assert_same(2, rps_db_cleanup($pdo, $now));
+    assert_same(['aaaaaa', 'cccccc'], t_room_codes($pdo));
     assert_same(0, rps_db_cleanup($pdo, $now));
+}
+
+function test_api_room_expires_rules(): void
+{
+    [$duel] = t_room('duel', 1);
+    assert_same(T0 + RPS_IDLE_DUEL, rps_room_expires($duel, T0, T0), 'Duell-Lobby: 3 Tage');
+    [$duel, $d] = t_room('duel', 2);
+    assert_same(T0 + 50 + RPS_IDLE_DUEL, rps_room_expires($duel, T0, T0 + 50), 'laufendes Duell: 3 Tage ab letzter Aktion');
+    $over = t_win_match($duel, 'm1', $d[0]);
+    assert_true(rps_room_ended($over));
+    assert_same(T0 + RPS_FINISHED_KEEP, rps_room_expires($over, T0, T0), 'Match vorbei: 24 h');
+    $over = rps_duel_rematch(rps_duel_rematch($over, $d[0]), $d[1]);
+    assert_true(!rps_room_ended($over), 'Revanche läuft wieder');
+    [$tour, $t] = t_room('tournament', 3);
+    assert_same(T0 + RPS_IDLE_TOURNAMENT, rps_room_expires($tour, T0, T0), 'Turnier: 7 Tage');
+    assert_same(T0 + RPS_ROOM_MAX_AGE, rps_room_expires($tour, T0, T0 + 13 * 86400), 'höchstens 14 Tage');
+    $done = t_play_tournament($tour, $t[0]);
+    assert_same('finished', $done['status']);
+    assert_same(T0 + 10 + RPS_FINISHED_KEEP, rps_room_expires($done, T0, T0 + 10), 'Turnier beendet: 24 h');
+}
+
+function test_api_presence_does_not_extend_room(): void
+{
+    $pdo = t_pdo();
+    $a = t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'Anna'], T0);
+    // Eine Stunde später gibt es die Lobby noch (früher: nach 60 min gelöscht).
+    $cleanup = T0 + 3600 + 1;
+    t_api($pdo, ['action' => 'state', 'code' => $a['code'], 'token' => $a['token']], $cleanup, true);
+    assert_same(1, rps_db_count_rooms($pdo));
+    // Ständige Anwesenheit des Hosts verlängert nichts.
+    for ($t = T0 + 86400; $t < T0 + RPS_IDLE_DUEL; $t += 86400) {
+        t_api_state($pdo, $a['code'], $a, $t);
+    }
+    assert_true(rps_db_load_room($pdo, $a['code'], T0 + RPS_IDLE_DUEL) !== null);
+    assert_rps_error(static fn() => t_api_state($pdo, $a['code'], $a, T0 + RPS_IDLE_DUEL + 1), 404, 'gibt es nicht');
+}
+
+function test_api_actions_extend_room_until_max_age(): void
+{
+    $pdo = t_pdo();
+    $a = t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'Anna'], T0);
+    // Gegner kommt nach zwei Tagen: Beitritt ist eine echte Aktion.
+    $join = T0 + 2 * 86400;
+    $b = t_api($pdo, ['action' => 'join', 'code' => $a['code'], 'name' => 'Ben'], $join);
+    assert_same($join + RPS_IDLE_DUEL, rps_db_load_room($pdo, $a['code'], $join)['expires']);
+    // Reaktionen alle zwei Tage halten den Raum am Leben – aber nicht länger als 14 Tage.
+    for ($t = $join + 2 * 86400; $t < T0 + RPS_ROOM_MAX_AGE; $t += 2 * 86400) {
+        t_api($pdo, ['action' => 'react', 'code' => $a['code'], 'token' => $b['token'], 'emoji' => '👍'], $t);
+    }
+    assert_same(T0 + RPS_ROOM_MAX_AGE, rps_db_load_room($pdo, $a['code'], T0 + RPS_ROOM_MAX_AGE)['expires']);
+    assert_same(null, rps_db_load_room($pdo, $a['code'], T0 + RPS_ROOM_MAX_AGE + 1));
+}
+
+function test_api_finished_duel_match_kept_one_day(): void
+{
+    [$pdo, $code, $a, $b] = t_api_duel();
+    $now = T0 + 100;
+    while (t_api_state($pdo, $code, $a, $now)['matches']->m1['end'] === null) {
+        $sa = $sb = [];
+        t_api_play($pdo, $code, $a, 'rock', 'commit', $sa, $now);
+        t_api_play($pdo, $code, $b, 'scissors', 'commit', $sb, $now);
+        t_api_play($pdo, $code, $a, 'rock', 'reveal', $sa, $now);
+        t_api_play($pdo, $code, $b, 'scissors', 'reveal', $sb, $now);
+    }
+    $s = t_api_state($pdo, $code, $a, $now);
+    assert_same($now + RPS_FINISHED_KEEP, $s['expires']);
 }
 
 function test_api_expired_room_is_gone_even_before_cleanup(): void
 {
     [$pdo, $code, $a] = t_api_duel();
-    $later = T0 + RPS_ROOM_TTL + 1;
-    assert_true(rps_db_load_room($pdo, $code, T0 + RPS_ROOM_TTL) !== null);
+    $later = T0 + RPS_IDLE_DUEL + 1;
+    assert_true(rps_db_load_room($pdo, $code, T0 + RPS_IDLE_DUEL) !== null);
     assert_same(null, rps_db_load_room($pdo, $code, $later));
     assert_rps_error(static fn() => t_api_state($pdo, $code, $a, $later), 404, 'gibt es nicht');
     assert_rps_error(static fn() => t_api($pdo, ['action' => 'info', 'code' => $code], $later), 404);
@@ -310,18 +378,18 @@ function test_api_cleanup_on_requests(): void
 {
     $pdo = t_pdo();
     $old = t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'Alt'], T0);
-    $other = t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'Neu'], T0 + RPS_LOBBY_TTL);
+    $other = t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'Neu'], T0 + RPS_IDLE_DUEL);
     assert_same(2, rps_db_count_rooms($pdo));
-    $now = T0 + RPS_LOBBY_TTL + 1;
+    $now = T0 + RPS_IDLE_DUEL + 1;
     // Kein Aufräumen ohne Zufallstreffer bei Nicht-create-Requests …
     t_api_state($pdo, $other['code'], $other, $now);
     assert_same(2, rps_db_count_rooms($pdo));
-    // … aber mit (5 %-Treffer simuliert): verwaiste Lobby „Alt“ ist weg.
+    // … aber mit (5 %-Treffer simuliert): ruhende Lobby „Alt“ ist weg.
     t_api($pdo, ['action' => 'state', 'code' => $other['code'], 'token' => $other['token']], $now, true);
     assert_same(1, rps_db_count_rooms($pdo));
     assert_same(null, rps_db_load_room($pdo, $old['code'], T0));
     // create räumt immer auf.
-    t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'X'], $now + RPS_ROOM_TTL);
+    t_api($pdo, ['action' => 'create', 'type' => 'duel', 'name' => 'X'], $now + RPS_IDLE_DUEL);
     assert_same(1, rps_db_count_rooms($pdo));
 }
 
@@ -388,12 +456,28 @@ function test_api_schema_migrates_missing_status_column(): void
     rmdir($dir);
 }
 
+function test_api_schema_migrates_expiry_columns_with_old_24h_rule(): void
+{
+    $dir = sys_get_temp_dir() . '/rps-test-' . bin2hex(random_bytes(6));
+    mkdir($dir);
+    $old = new PDO('sqlite:' . $dir . '/' . RPS_DB_FILE);
+    $old->exec("CREATE TABLE rooms (code TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'lobby')");
+    $old->exec("INSERT INTO rooms VALUES ('abcdef', '{}', 3, " . T0 . ', ' . (T0 + 500) . ", 'running')");
+    $old = null;
+    $pdo = rps_db_open($dir);
+    $row = $pdo->query('SELECT active, expires FROM rooms')->fetch();
+    assert_same([T0 + 500, T0 + 86400], [(int) $row['active'], (int) $row['expires']]);
+    $pdo = null;
+    array_map('unlink', glob($dir . '/*') ?: []);
+    rmdir($dir);
+}
+
 function test_api_insert_room_rejects_duplicate_code(): void
 {
     $pdo = t_pdo();
     $room = rps_room_new('duel', 'classic', 3);
-    assert_true(rps_db_insert_room($pdo, 'abcdef', $room, T0));
-    assert_true(!rps_db_insert_room($pdo, 'abcdef', $room, T0));
+    assert_true(rps_db_insert_room($pdo, 'abcdef', $room, T0, T0 + 10));
+    assert_true(!rps_db_insert_room($pdo, 'abcdef', $room, T0, T0 + 10));
 }
 
 function test_api_transaction_rolls_back_on_error(): void

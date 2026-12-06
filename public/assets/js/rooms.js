@@ -1,10 +1,11 @@
 // Offene Online-Räume („Meine Spiele“) in localStorage (DOM-frei, Speicher/Uhr/Events injizierbar).
-// Ein Objekt pro Raumcode unter `rps.rooms.v1`; Einträge verfallen 24 h nach Erstellung (wie auf dem Server).
+// Ein Objekt pro Raumcode unter `rps.rooms.v1`. Wie lange ein Raum lebt, bestimmt der Server (`expires`);
+// verschwundene Räume entfernt der Wächter. Hier nur eine Obergrenze von 14 Tagen (wie auf dem Server).
 // Jeder Zugriff liest frisch aus dem Speicher – so bleiben mehrere Tabs konsistent.
 // Vertrag: docs/SCHNITTSTELLEN.md („rooms.js“).
 
 export const ROOMS_KEY = 'rps.rooms.v1';
-export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+export const ROOM_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 /** Höchstzahl gemerkter Einträge je Liste (recorded/notified), damit nichts unbegrenzt wächst. */
 export const LIST_MAX = 40;
 /** Alte sessionStorage-Schlüssel (vor „Meine Spiele“), werden beim Start übernommen. */
@@ -66,7 +67,7 @@ export function createRoomStore({ storage = defaultStorage(), now = () => Date.n
   const listeners = new Set();
   let listening = false;
 
-  const isExpired = (e, t = now()) => t - e.created >= ROOM_TTL_MS || e.created - t > ROOM_TTL_MS;
+  const isExpired = (e, t = now()) => t - e.created >= ROOM_MAX_AGE_MS || e.created - t > ROOM_MAX_AGE_MS;
 
   /** Alle gültigen, nicht abgelaufenen Einträge als { code: entry }. */
   function readAll() {
@@ -285,6 +286,7 @@ export function summaryFromState(state, me) {
     needsMove: Boolean(m && myIdx >= 0 && m.cur?.committed?.[myIdx] === false),
     rematchWanted: state.status === 'running' && Boolean(cur && isOver(cur)) && rematch.length > 0 && !rematch.includes(me),
     champion: state.champion ? nameOf(state.champion) : null,
+    expires: Number.isFinite(state.expires) ? state.expires : null,
   };
 }
 
@@ -296,6 +298,21 @@ export function ageText(ms) {
   if (min < 1) return 'gerade eben';
   if (min < 60) return `vor ${min} Min.`;
   return `vor ${Math.floor(min / 60)} Std.`;
+}
+
+/**
+ * Restlaufzeit bis zum Löschen: „läuft ab in 3 Tagen“, „in 5 Std.“, „in 20 Min.“
+ * @param {number|null|undefined} expires Löschzeitpunkt (Unix-Sekunden, Serverzeit)
+ * @returns {string|null} null, wenn unbekannt
+ */
+export function expiryText(expires, nowMs) {
+  if (!Number.isFinite(expires)) return null;
+  const min = Math.floor(Math.max(0, expires * 1000 - nowMs) / 60_000);
+  if (min < 1) return 'läuft gleich ab';
+  if (min < 60) return `läuft ab in ${min} Min.`;
+  const hours = Math.floor(min / 60);
+  if (hours < 48) return `läuft ab in ${hours} Std.`;
+  return `läuft ab in ${Math.round(min / 1440)} Tagen`;
 }
 
 /**

@@ -62,7 +62,7 @@ Anfang an vollständig zeichnen.
 - Namen: unsichtbare Füllzeichen (Hangul-Filler, Braille-Leerzeichen u. a.) raus, alle Leerraumarten
   → ein Leerzeichen, ZWJ nur zwischen Emoji, NFC falls `intl` vorhanden.
 - Räume werden **24 h nach Erstellung** hart gelöscht (nicht erst 24 h nach letzter Änderung),
-  `secure_delete = ON`.
+  `secure_delete = ON`. *(Abgelöst am 2026-12-06, siehe „Räume leben bis Ende oder Inaktivität“.)*
 - Raumcodes bleiben 6 Zeichen.
 **Begründung:** Kurze Links sind ein Kernfeature. Enumeration ist durch die kurze Lebensdauer von
 Lobbys entschärft, und das Token schützt die Plätze – ein erratener Code erlaubt nur Beitritt/Zuschauen.
@@ -107,3 +107,18 @@ nach einmaliger Zustimmung – System-Benachrichtigung (Notification API, ohne S
 wiederzufinden), und mehrere parallele Spiele waren nicht möglich. Konsequenz: Gleicher Link in zweitem Tab =
 derselbe Spieler; zum Testen mit zwei Spielern im selben Browser ein privates Fenster nutzen.
 Ersetzt den Eintrag „Token in sessionStorage, keine Cookies“ (Cookies bleiben tabu).
+
+### 2026-12-06 – Räume leben bis Ende oder Inaktivität (statt 24 h)
+**Entscheidung (Basti):** Die feste 24-h-Grenze und die 60-min-Regel für Lobbys entfallen. Ein Raum wird gelöscht,
+- **24 h nach dem Ende** (Turnier beendet, Duell verlassen oder aktuelles Match vorbei),
+- sonst nach **3 Tagen (Duell) bzw. 7 Tagen (Turnier) ohne echte Aktion**,
+- spätestens **14 Tage nach Erstellung**.
+
+Als Aktivität zählen nur echte Spielaktionen (alles, was `version` erhöht: Beitritt, Wählen, Aufdecken, Revanche,
+Start, Reaktion, Claim, Verlassen) – **nicht** die bloße Anwesenheit (App offen, `seen`). Im Turnier kann man den
+Sieg erst beanspruchen, wenn der Gegner > 45 s weg ist **und** das Match seit 24 h bereitsteht (`readyAt`);
+im Duell bleibt es bei 45 s. „Meine Spiele“ hat keine eigene 24-h-Grenze mehr und zeigt „läuft ab in …“.
+**Begründung:** Einladungen werden verschickt und nicht sofort beantwortet; ein Turnier kann sich über eine Woche
+ziehen. Mit 24 h (bzw. 60 min für Lobbys) waren Links oft schon tot, und im Turnier gewann, wer als Erster da war
+und 45 s wartete. Datensparsamkeit bleibt gewahrt: beendete und ruhende Räume verschwinden weiterhin von selbst.
+Gegen Spam schützt weiter das Raumlimit (5 000) mit Verdrängung inaktiver Lobbys.

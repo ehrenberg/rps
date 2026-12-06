@@ -75,7 +75,6 @@ export function inviteView({ code, settings, onJoined, announce = null }) {
     replaceChildren(body, h('div', { class: 'invite glass' },
       h('div', { class: 'invite__badge invite__badge--sad', 'aria-hidden': 'true' }, icon('link', { size: 44 })),
       h('p', {}, message),
-      h('p', { class: 'muted' }, 'Räume werden nach 24 Stunden gelöscht.'),
       h('a', { class: 'btn btn--primary btn--lg', href: hrefFor('duel') }, icon('duel'), 'Neues Duell erstellen')));
   }
 

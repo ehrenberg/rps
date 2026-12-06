@@ -49,12 +49,13 @@ function test_watch_mixed_list(): void
     $s = $s[$code];
     assert_same(['duel', 'running', $b['me'], false, 2, 'Anna', 'm1', true], [$s['type'], $s['status'], $s['me'], $s['isHost'], $s['players'], $s['opponent'], $s['myMatch'], $s['needsMove']]);
     assert_same(T0, $s['updated']);
+    assert_same(T0 + RPS_IDLE_DUEL, $s['expires']);
 }
 
 function test_watch_expired_room_is_not_found(): void
 {
     [$pdo, $code, $a] = t_api_duel();
-    $r = (array) t_watch($pdo, [t_entry($code, $a)], T0 + RPS_ROOM_TTL + 1)['rooms'];
+    $r = (array) t_watch($pdo, [t_entry($code, $a)], T0 + RPS_IDLE_DUEL + 1)['rooms'];
     assert_same(['gone' => true, 'reason' => 'notFound'], $r[$code]);
 }
 

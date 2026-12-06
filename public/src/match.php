@@ -230,5 +230,6 @@ function rps_match_view(string $id, array $m, bool $commitDeadlineEnabled = true
         'winner' => $m['winner'],
         'end' => $m['end'],
         'from' => $m['from'] ?? null,
+        'readyAt' => $m['readyAt'] ?? null,
     ];
 }

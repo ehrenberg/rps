@@ -96,8 +96,9 @@ function rps_room_info(array $room, string $code): array
  * Nonces, Hashes oder Tokens. Wer gegangen ist → {gone, reason: "left"}; bei since == version
  * nur {version, unchanged}.
  * @param int $updated Zeit der letzten Speicherung des Raums
+ * @param int|null $expires Löschzeitpunkt des Raums (Unix-Sekunden)
  */
-function rps_room_summary(array $room, int $version, string $me, int $updated, ?int $since = null): array
+function rps_room_summary(array $room, int $version, string $me, int $updated, ?int $since = null, ?int $expires = null): array
 {
     $player = $room['players'][$me];
     if ($player['left']) {
@@ -128,6 +129,7 @@ function rps_room_summary(array $room, int $version, string $me, int $updated, ?
         'rematchWanted' => $isDuel && rps_summary_rematch_wanted($room, $me),
         'champion' => $champion,
         'updated' => $updated,
+        'expires' => $expires,
     ];
 }
 

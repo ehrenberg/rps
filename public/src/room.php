@@ -8,6 +8,11 @@ require_once __DIR__ . '/match.php';
 const RPS_ONLINE_SECONDS = 15;      // seen jünger → online
 const RPS_SEEN_WRITE_SECONDS = 5;   // seen nur schreiben, wenn älter
 const RPS_CLAIM_SECONDS = 45;       // Gegner so lange weg → Sieg beanspruchbar
+const RPS_TOURNAMENT_CLAIM_SECONDS = 86400;  // Turnier: zusätzlich erst so lange nach Matchbeginn (readyAt)
+const RPS_ROOM_MAX_AGE = 14 * 86400;         // Lebensdauer ab Erstellung, hart
+const RPS_IDLE_DUEL = 3 * 86400;             // Duell ohne echte Aktion so lange behalten
+const RPS_IDLE_TOURNAMENT = 7 * 86400;       // Turnier ohne echte Aktion so lange behalten
+const RPS_FINISHED_KEEP = 86400;             // beendete Räume nach der letzten Aktion noch so lange behalten
 const RPS_REACT_INTERVAL = 1;       // Sekunden zwischen zwei Reaktionen eines Spielers
 const RPS_REACTIONS_KEEP = 30;
 const RPS_ROOM_MAX_PLAYERS = 32;    // Teilnehmer + Zuschauer (Turnier)
@@ -145,6 +150,47 @@ function rps_room_essence(array $room): array
     return $room;
 }
 
+/**
+ * Beendet: Raum `finished` oder Duell, dessen aktuelles Match vorbei ist (Revanche nur optional).
+ */
+function rps_room_ended(array $room): bool
+{
+    if ($room['status'] === 'finished') {
+        return true;
+    }
+    $current = $room['type'] === 'duel' && $room['current'] !== null ? ($room['matches'][$room['current']] ?? null) : null;
+    return $current !== null && rps_match_over($current);
+}
+
+/**
+ * Löschzeitpunkt eines Raums: beendet → 24 h nach der letzten Aktion, sonst nach 3 (Duell) bzw.
+ * 7 Tagen (Turnier) ohne echte Aktion; spätestens 14 Tage nach Erstellung.
+ * Echte Aktion = inhaltliche Änderung (version +1), reine Anwesenheit zählt nicht.
+ */
+function rps_room_expires(array $room, int $created, int $active): int
+{
+    $idle = match (true) {
+        rps_room_ended($room) => RPS_FINISHED_KEEP,
+        $room['type'] === 'tournament' => RPS_IDLE_TOURNAMENT,
+        default => RPS_IDLE_DUEL,
+    };
+    return min($created + RPS_ROOM_MAX_AGE, $active + $idle);
+}
+
+/** Turnier: Matchbeginn (`readyAt`) merken, sobald beide Plätze besetzt sind (für die Claim-Frist). */
+function rps_room_stamp_ready(array $room, int $now): array
+{
+    if ($room['type'] !== 'tournament') {
+        return $room;
+    }
+    foreach ($room['matches'] as $mid => $m) {
+        if (rps_match_playable($m) && ($m['readyAt'] ?? null) === null) {
+            $room['matches'][$mid]['readyAt'] = $now;
+        }
+    }
+    return $room;
+}
+
 function rps_room_next_match_id(array $room): array
 {
     $id = 'm' . $room['nextMatch'];
@@ -197,7 +243,7 @@ function rps_room_tick(array $room, int $now): array
             $room = rps_room_put_match($room, (string) $mid, $ticked);
         }
     }
-    return $room;
+    return rps_room_stamp_ready($room, $now);
 }
 
 function rps_room_commit(array $room, string $id, string $hash, int $now): array
@@ -231,6 +277,9 @@ function rps_room_claim(array $room, string $id, int $now): array
             max(0, $away),
             RPS_CLAIM_SECONDS
         ), 409);
+    }
+    if ($room['type'] === 'tournament' && $now - ($m['readyAt'] ?? $now) < RPS_TOURNAMENT_CLAIM_SECONDS) {
+        throw new RpsError('Im Turnier kannst du den Sieg erst 24 Stunden nach Matchbeginn beanspruchen.', 409);
     }
     return rps_room_put_match($room, $mid, rps_match_finish($m, $idx, 'claim'));
 }
