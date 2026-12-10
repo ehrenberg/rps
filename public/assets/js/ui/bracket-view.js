@@ -3,9 +3,10 @@ import { h, replaceChildren } from './dom.js';
 import { icon } from './icons.js';
 import { screenLayout } from './components.js';
 import { lobbyChat } from './lobby-chat.js';
-import { buildBracket, tournamentRole, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../bracket.js';
+import { buildBracket, readView, VIEW_KEY, tournamentRole, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../bracket.js';
 import { VARIANT_NAMES } from '../rules.js';
 import { singleFlight } from '../throttle.js';
+import { safeStorage } from '../settings.js';
 import * as fx from '../fx.js';
 import * as audio from '../audio.js';
 const STATUS_TEXT = Object.freeze({ live: 'läuft', done: 'fertig', bye: 'Freilos', pending: 'wartet' });
@@ -16,6 +17,17 @@ const ROLE_TEXT = Object.freeze({
   out: 'Ausgeschieden – aber zuschauen macht auch Spaß.',
   champion: 'Du hast das Turnier gewonnen!',
 });
+
+function viewToggle(current, onChange) {
+  const btns = [['tree', 'Baum'], ['list', 'Liste']].map(([value, label]) => h('button', {
+    type: 'button', class: 'seg__btn', 'aria-pressed': String(value === current), dataset: { value },
+    onclick: () => {
+      for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.value === value));
+      onChange(value);
+    },
+  }, label));
+  return h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, btns);
+}
 
 /** Fallback ohne Sitzung: nur diese Ansicht merkt sich das Feiern. */
 function memoryCelebration() {
@@ -65,13 +77,18 @@ export function bracketView({ state: initial, me, onReact, onChat = null, onRest
   // Kein role=status: der Inhalt wird bei jeder Zustandsversion neu gebaut; Änderungen der Rolle werden einzeln angesagt.
   const role = h('div', { class: 'bracket__role glass' });
   let lastRole = tournamentRole(initial, me);
-  const tree = h('div', { class: 'bracket', role: 'region', tabindex: '0', 'aria-label': 'Turnierbaum' });
+  const storage = safeStorage();
+  const tree = h('div', { class: ['bracket', readView(storage) === 'list' && 'bracket--list'], role: 'region', tabindex: '0', 'aria-label': 'Turnierbaum' });
+  const toggle = viewToggle(readView(storage), (value) => {
+    storage.setItem(VIEW_KEY, value);
+    tree.classList.toggle('bracket--list', value === 'list');
+  });
   const help = h('p', { class: 'bracket__help muted' },
     `Wer sein Spiel gewinnt (✓), kommt in die nächste Runde. Ein Spiel gewinnt, wer zuerst ${Math.ceil(initial.bestOf / 2)} Runden holt.`);
   const chat = lobbyChat({ me, onSend: onChat ?? (async () => false), onReact, withInput: Boolean(onChat) });
   const champion = h('div', { class: 'champion', hidden: true });
   const leave = h('button', { type: 'button', class: 'btn btn--ghost', onclick: onLeave }, icon('door', { size: 18 }), 'Turnier verlassen');
-  body.append(champion, role, tree, help, chat.el, h('div', { class: 'lobby__footer' }, leave));
+  body.append(champion, role, h('div', { class: 'bracket__bar' }, toggle), tree, help, chat.el, h('div', { class: 'lobby__footer' }, leave));
   let scrolledTo; // undefined = noch nie gerendert
   let lastState = initial;
   // „Neues Turnier“ nur einmal anfragen, bis die Antwort da ist

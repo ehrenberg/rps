@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBracket, roundTitle, roundName, endNote, matchStatus, tournamentRole, MATCH_STATUS, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../../public/assets/js/bracket.js';
+import { buildBracket, readView, VIEW_KEY, roundTitle, roundName, endNote, matchStatus, tournamentRole, MATCH_STATUS, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../../public/assets/js/bracket.js';
 
 const P = (id, name, extra = {}) => ({ id, name, online: true, spectator: false, left: false, ...extra });
 const M = (id, p, extra = {}) => ({ id, p, score: [0, 0], target: 2, cur: {}, history: [], winner: null, end: null, from: null, ...extra });
@@ -114,4 +114,12 @@ test('shouldScrollToMatch: nur beim ersten Rendern bzw. wenn sich das eigene Mat
   assert.equal(shouldScrollToMatch('m2', 'm2'), false, 'jede neue Version: nicht herumreißen');
   assert.equal(shouldScrollToMatch('m2', 'm5'), true);
   assert.equal(shouldScrollToMatch('m2', null), false);
+});
+
+test('readView: Baum als Standard, Liste nur wenn gemerkt', () => {
+  const store = (v) => ({ getItem: (k) => (k === VIEW_KEY ? v : null) });
+  assert.equal(VIEW_KEY, 'rps.bracketView');
+  assert.equal(readView(store(null)), 'tree');
+  assert.equal(readView(store('list')), 'list');
+  assert.equal(readView(store('quatsch')), 'tree');
 });
