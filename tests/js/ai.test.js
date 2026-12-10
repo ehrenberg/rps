@@ -367,6 +367,12 @@ describe('Historie (rps.ai.history.v1)', () => {
     assert.match(warm.explain(), /Stein/);
   });
 
+  test('Gedächtnis ohne Muster: sagt, dass es sich erinnert', () => {
+    const storage = memoryStorage({ [HISTORY_KEY]: JSON.stringify({ classic: [['rock', 'paper']] }) });
+    const ai = createAI(4, 'classic', { storage, random: seededRandom(1) });
+    assert.equal(ai.explain(), 'Ich kenne schon 1 Zug von dir, sehe aber gerade kein klares Muster …');
+  });
+
   test('loadHistory filtert ungültige Einträge und fremde Varianten', () => {
     const storage = memoryStorage({
       [HISTORY_KEY]: JSON.stringify({
