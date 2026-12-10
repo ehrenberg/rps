@@ -48,6 +48,11 @@ export function createCpuOpponent({ level, variant, bestOf }, deps = {}) {
       oppName: CPU_NAME,
       oppDetail: levelInfo?.name ?? '',
     });
+    // Gedankenleser: Gedächtnis aus früheren Spielen gleich zeigen, nicht erst nach Runde 1
+    if (level === AI_LEVELS.length) {
+      const why = ai.explain();
+      if (why !== null && why !== undefined) emit('insight', { text: why });
+    }
     return openRound();
   }
 

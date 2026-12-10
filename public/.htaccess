@@ -64,6 +64,10 @@ ErrorDocument 404 "404 – Nicht gefunden."
   <FilesMatch "\.(js|css|svg|webmanifest|txt)$">
     Header set Cache-Control "public, max-age=3600, must-revalidate"
   </FilesMatch>
+  # Service Worker immer frisch prüfen lassen (sonst bis zu 1 h alte Version)
+  <Files "sw.js">
+    Header set Cache-Control "no-cache"
+  </Files>
   <FilesMatch "\.(woff2|png|ico)$">
     Header set Cache-Control "public, max-age=2592000, immutable"
   </FilesMatch>

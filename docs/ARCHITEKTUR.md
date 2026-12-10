@@ -24,6 +24,8 @@ rps/
 │   ├── index.html
 │   ├── api.php                 einziger Server-Einstiegspunkt
 │   ├── .htaccess               Sicherheitsheader, Zugriffsschutz
+│   ├── manifest.webmanifest    PWA-Manifest (Name, Farben, Icons)
+│   ├── sw.js                   Service Worker ohne Cache: nur Klick auf Benachrichtigung
 │   ├── assets/
 │   │   ├── css/app.css         Design-Tokens, Layout, Screens
 │   │   ├── css/fx.css          Hände, Effekt-Keyframes, Emoji-Float
@@ -43,6 +45,7 @@ rps/
 │   │       ├── rooms.js        offene Räume „Meine Spiele“ (localStorage rps.rooms.v1), Raum-Session
 │   │       ├── watcher.js      Hintergrund-Wächter: watch-Sammelabfrage, Ereignisse erkennen
 │   │       ├── notify.js       System-Benachrichtigung (Notification API) + blinkender Tab-Titel
+│   │       ├── install.js      App installieren (beforeinstallprompt, iOS, App-Modus), SW registrieren
 │   │       ├── bracket.js      Turnierbaum-Layout und Match-Status (DOM-frei)
 │   │       ├── crypto.js       SHA-256 (crypto.subtle + Fallback), Nonce
 │   │       ├── hands.js        SVG-Hände

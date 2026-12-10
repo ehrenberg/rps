@@ -8,6 +8,7 @@ import { prefersLessMotion } from './ui/dom.js';
 import { initToasts, showToast } from './ui/toast.js';
 import * as home from './ui/home.js';
 import { sharedRoomStore } from './rooms.js';
+import { createInstaller, registerServiceWorker } from './install.js';
 
 const APP_TITLE = 'Schere Stein Papier';
 const LIVE_CLEAR_MS = 50;
@@ -55,6 +56,8 @@ const app = document.getElementById('app');
 const live = document.getElementById('live');
 const settings = createSettings();
 const reducedMotionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+// Früh anlegen: „beforeinstallprompt“ kommt oft direkt nach dem Laden.
+const installer = createInstaller();
 
 // ─── „Meine Spiele“: offene Räume, Hintergrund-Wächter, Benachrichtigungen ───
 // Wächter + Benachrichtigungen werden erst geladen, wenn es offene Räume gibt (Startseite bleibt schlank).
@@ -191,7 +194,7 @@ function render() {
 function show(route, screen) {
   current?.dispose?.();
   fx.clear?.();
-  const next = screen.render({ settings, prefs, announce, navigate, params: route.params, rooms, watcher: watcherHandle });
+  const next = screen.render({ settings, prefs, announce, navigate, params: route.params, rooms, watcher: watcherHandle, installer });
   current = next;
   document.title = route.name === 'home' ? APP_TITLE : `${screen.title} – ${APP_TITLE}`;
   root.dataset.route = route.name;
@@ -259,6 +262,13 @@ function init() {
   document.addEventListener('click', playClick);
   window.addEventListener('hashchange', render);
   render();
+  registerServiceWorker({ onOpen: (hash) => navigate(hash || hrefFor('home')) });
+  let installMode = installer.mode();
+  installer.subscribe(() => {
+    const mode = installer.mode();
+    if (mode === 'installed' && installMode !== 'installed') showToast('App installiert – du findest sie jetzt auf deinem Startbildschirm.', { kind: 'success' });
+    installMode = mode;
+  });
   startServices();
   rooms.subscribe(startServices);
   prefetchScreens();

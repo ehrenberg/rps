@@ -1067,3 +1067,25 @@ html[data-reduced-fx="1"] .dialog {
   .header__actions .btn--icon { width: var(--tap-min); }
   .brand__text { display: none; }
 }
+
+/* ───────── App installieren ───────── */
+.install-card { position: relative; }
+.card--install {
+  --card-accent: var(--accent-mint);
+  width: 100%; padding-right: calc(var(--tap) + var(--sp-3));
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.install-card__close { position: absolute; top: var(--sp-2); right: var(--sp-2); color: var(--text-muted); }
+.install-card__close:hover { color: var(--text); }
+@media (min-width: 40rem) {
+  .card--install { min-height: 5.25rem; flex-direction: row; align-items: center; }
+  .install-card__close { top: 50%; transform: translateY(-50%); }
+}
+.install-row__btn { flex: none; }
+.install-steps { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; gap: var(--sp-3); }
+.install-steps__step { display: flex; align-items: flex-start; gap: var(--sp-3); line-height: 1.45; }
+.install-steps__num {
+  flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
+  background: var(--accent-mint); color: var(--bg-1); font-weight: 800; font-size: var(--fs-sm);
+}
+.icon--inline { display: inline-block; vertical-align: -0.2em; }

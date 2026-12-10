@@ -144,6 +144,25 @@ Ereignisse (`kind` → Schlüssel in `notified`, je Raum + Schlüssel nur einmal
 Pro Abfrage und Raum wird nur das wichtigste gemeldet (`EVENT_PRIORITY`), es landet auch in `alerts` (Badge).
 `updated` allein ist kein Ereignis.
 
+### `install.js` – App installieren, Service Worker
+```js
+createInstaller({ win?, nav?, storage? }) → {
+  mode() → 'installed'|'prompt'|'ios'|'unavailable',
+  prompt() → Promise<'accepted'|'dismissed'|'unavailable'>  // nur aus einem Klick
+  shouldOfferCard(), dismissCard(),  // Karte auf der Startseite, rps.installHint = '1' blendet sie aus
+  subscribe(fn) → unsubscribe, dispose()
+}
+isIosDevice(nav) → bool             // iPhone/iPod/iPad, auch iPadOS mit Mac-UA + Touch
+registerServiceWorker({ nav?, origin?, onOpen(hash) }) → Promise<Registration|null>
+openHash({ type: 'rps.open', url }, origin) → '#…' | '' | null
+```
+`main.js` legt den Installer beim Laden an (fängt `beforeinstallprompt` ab, keine Mini-Infobar) und registriert
+`sw.js` (Scope `./`). `sw.js` hat **keinen fetch-Handler und keinen Cache**. Bei `notificationclick` schließt er die
+Meldung, löst `notification.data.url` relativ zum Scope auf (nur gleiche Herkunft, sonst Startseite) und schickt
+einem offenen Fenster `{ type: 'rps.open', url }` (→ `navigate(hash)`) bzw. öffnet ein neues. Wer
+`registration.showNotification()` nutzt, holt die Registrierung per `navigator.serviceWorker.getRegistration()`.
+UI: `ui/install-card.js` (Karte Startseite, Zeile Einstellungen, iOS-Anleitung „Teilen → Zum Home-Bildschirm“).
+
 ### `notify.js` – Benachrichtigungen außerhalb der Seite
 ```js
 createNotifier({ NotificationImpl?, storage?, isHidden?, focus?, onOpen(code) }) → {
@@ -251,8 +270,8 @@ Warteschlange); `proof` = Gegner-Zug/Nonce/Hash aus `history`, damit der Control
 
 ### Screens (`ui/`)
 Jeder Screen exportiert `title` und `render(ctx) → { el, focus?, dispose? }`;
-`ctx = { settings, prefs, announce, navigate, params, rooms, watcher }`
-(`rooms` = gemeinsamer Raum-Store, `watcher` = `{ poke() }`). Lobby und Einstellungen bauen sich ihren
+`ctx = { settings, prefs, announce, navigate, params, rooms, watcher, installer }`
+(`rooms` = gemeinsamer Raum-Store, `watcher` = `{ poke() }`, `installer` = `createInstaller()` aus `install.js`). Lobby und Einstellungen bauen sich ihren
 `createNotifier()` selbst (Zustand liegt nur in `rps.notify`/`rps.notifyHint`). `main.js` wechselt per View Transition
 und fokussiert danach die `h1`.
 
