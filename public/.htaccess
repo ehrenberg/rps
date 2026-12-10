@@ -57,14 +57,15 @@ ErrorDocument 404 "404 – Nicht gefunden."
   Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
   Header always unset X-Powered-By
 
-  # Caching: HTML/API nie, Assets kurz (kein Fingerprinting im Dateinamen)
+  # Caching: HTML/API nie. JS/CSS & Co. haben keinen Hash im Dateinamen → bei jedem Laden kurz beim Server
+  # nachfragen (ETag/Last-Modified → meist 304 ohne Inhalt), damit ein Deploy sofort ankommt.
   <FilesMatch "\.(html|php)$">
     Header set Cache-Control "no-store"
   </FilesMatch>
   <FilesMatch "\.(js|css|svg|webmanifest|txt)$">
-    Header set Cache-Control "public, max-age=3600, must-revalidate"
+    Header set Cache-Control "no-cache"
   </FilesMatch>
-  # Service Worker immer frisch prüfen lassen (sonst bis zu 1 h alte Version)
+  # Service Worker immer frisch prüfen lassen
   <Files "sw.js">
     Header set Cache-Control "no-cache"
   </Files>
