@@ -92,7 +92,7 @@ export function lobbyView({ state: initial, me, code, onStart, onLeave, announce
   const listPanel = h('section', { class: 'panel glass' }, h('h2', { class: 'panel__title' }, 'Spieler'), list);
   const leave = h('button', { type: 'button', class: 'btn btn--ghost', onclick: onLeave }, icon('door', { size: 18 }), 'Raum verlassen');
   const chat = !isDuel && onChat ? lobbyChat({ me, onSend: onChat, onReact: onReact ?? (() => {}) }) : null;
-  body.append(...[status, awayNote(isDuel), notifyOffer(notifier, isDuel, code), share, isDuel ? null : listPanel, chat?.el, h('div', { class: 'lobby__footer' }, leave)].filter(Boolean));
+  body.append(...[status, awayNote(isDuel), notifyOffer(notifier, isDuel, code), chat?.el, share, isDuel ? null : listPanel, h('div', { class: 'lobby__footer' }, leave)].filter(Boolean));
   let lastState = initial;
   // „Turnier starten“ nur einmal anfragen, bis die Antwort da ist
   const start = singleFlight(() => onStart(), { onChange: () => update(lastState) });
