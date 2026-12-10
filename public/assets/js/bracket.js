@@ -131,3 +131,7 @@ export function tournamentRole(state, me) {
   if (state.myMatch) return 'playing';
   return 'waiting';
 }
+
+/** Darstellung des Baums, lokal gemerkt: 'tree' (Runden nebeneinander, Standard) oder 'list' (untereinander). */
+export const VIEW_KEY = 'rps.bracketView';
+export const readView = (storage) => (storage.getItem(VIEW_KEY) === 'list' ? 'list' : 'tree');

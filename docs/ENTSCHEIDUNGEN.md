@@ -162,6 +162,9 @@ Kostet ein paar kleine Anfragen pro Seitenaufruf, dafür ist jeder Deploy sofort
 Raum (24 h nach Turnierende bzw. nach den Ruhefristen). Grenzen wie bisher (200 Zeichen, 1 pro 2 s, letzte 50).
 Baum: Freilose erscheinen nicht mehr als „Spiel gegen Freilos“, sondern als Liste „kampflos weiter“; nur echte
 Spiele werden nummeriert; eine erste Runde mit Freilosen heißt „Vorrunde“; Siege ohne normales Ergebnis werden
+erklärt (nicht rechtzeitig aufgedeckt / zu lange weg / verlassen). Umschalter „Baum | Liste“ über dem Baum (Standard: Baum, Wahl in `localStorage` unter
+`rps.bracketView`); die Liste zeigt die Runden untereinander statt seitlich scrollbar nebeneinander.
+
 erklärt (nicht rechtzeitig aufgedeckt / zu lange weg / verlassen). Unter 40 rem stehen die Runden untereinander
 statt seitlich scrollbar nebeneinander.
 
