@@ -117,7 +117,7 @@ Exit-Code ≠ 0 bei Fehlern:
 | Assets | alle von `index.html` aus erreichbaren Dateien (CSS, JS-Imports, Fonts, Manifest-Icons) → 200 mit richtigem Content-Type (`.js` = `text/javascript`, `.woff2` = `font/woff2`, `.webmanifest` = `application/manifest+json` …) |
 | Fremde Ressourcen | keine `http(s)://`- oder `//host`-URLs in HTML/CSS/JS/Manifest außer den Footer-Links auf bastianswelt.de und SVG-Namespaces |
 | Kompression | `main.js` und `app.css` kommen gzip/deflate-komprimiert |
-| Caching | HTML/API `no-store`, JS/CSS mit `max-age`, Fonts/PNG ≥ 1 Tag |
+| Caching | HTML/API `no-store`, JS/CSS `no-cache` (immer revalidieren, Deploy kommt sofort an), Fonts/PNG ≥ 1 Tag |
 | Alle Antworten | kein `Set-Cookie`, Sicherheitsheader auch auf 403/404/405 |
 
 Lokal gegen den Docker-Container: `npm run check:deploy -- http://localhost:8088`.

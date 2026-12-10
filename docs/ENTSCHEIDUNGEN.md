@@ -149,3 +149,9 @@ läuft die Meldung über den Service Worker (`showNotification`), weil `new Noti
 gespeicherte Push-Endpunkte (Kennungen) und VAPID-Schlüssel – das widerspricht Regel 1 und 7. Folge: Gemeldet wird
 nur, solange die Seite im Browser offen ist (Hintergrund-Tab genügt; mobile Browser frieren lange ungenutzte Tabs
 aber irgendwann ein).
+
+### 2026-12-10 – JS/CSS immer revalidieren (`no-cache`)
+Nach einem Deploy zeigte ein normales Neuladen noch bis zu 1 h die alte Version, weil JS/CSS mit
+`max-age=3600` aus dem Browser-Cache kamen (Dateinamen ohne Hash). Jetzt `Cache-Control: no-cache`:
+Der Browser fragt jedes Mal per ETag/Last-Modified nach, unveränderte Dateien kommen als `304` ohne Inhalt.
+Kostet ein paar kleine Anfragen pro Seitenaufruf, dafür ist jeder Deploy sofort sichtbar. Kein Build-Schritt nötig.

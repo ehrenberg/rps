@@ -370,7 +370,10 @@ export async function run(baseInput, out = console.log) {
       .map(([p, r]) => `${p}: ${r.headers['cache-control'] ?? 'fehlt'}`);
     check(list.length > 0 && bad.length === 0, label, bad.join(', ') || 'keine Datei gefunden');
   };
-  cacheRule(['js', 'css'], 60, 'JS/CSS: max-age gesetzt');
+  // JS/CSS ohne Hash im Namen: immer revalidieren (no-cache), sonst kommt ein Deploy erst nach Ablauf an
+  const stale = [...assets].filter(([p, r]) => ['js', 'css'].includes(extensionOf(p)) && r.status === 200
+    && !/no-cache/.test(r.headers['cache-control'] ?? '')).map(([p, r]) => `${p}: ${r.headers['cache-control'] ?? 'fehlt'}`);
+  check(stale.length === 0, 'JS/CSS: no-cache (Revalidierung bei jedem Laden)', stale.join(', '));
   cacheRule(['woff2', 'png'], 86400, 'Fonts/PNG: max-age ≥ 1 Tag');
 
   // 9. Querschnitt über alle Antworten
