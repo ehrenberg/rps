@@ -133,7 +133,7 @@ Datenpfad: Konstante `RPS_DATA_DIR` (vorher definierbar), sonst Umgebungsvariabl
   "status": "lobby" | "running" | "finished",
   "champion": null,
   "reactions": [ { "id": 17, "from": "p_ab12", "emoji": "🔥", "t": 1764000100 } ], // letzte 30
-  "chat": [ { "id": 3, "from": "p_ab12", "name": "Anna", "text": "Hallo!", "t": 1764000090 } ], // Turnier-Lobby, letzte 50, beim Start geleert
+  "chat": [ { "id": 3, "from": "p_ab12", "name": "Anna", "text": "Hallo!", "t": 1764000090 } ], // nur Turnier, letzte 50
   "nextMatch": 4,                         // Zähler für Match-IDs (laufen im Raum weiter)
   "nextReaction": 18,
   "nextChat": 4
@@ -210,7 +210,7 @@ Fehler: HTTP-Status + `{"error":"text"}` (deutscher Text, direkt anzeigbar).
 | `rematch` | `code, token` | Duell: Revanche-Wunsch; wenn beide → neues Match → `{ok, version}` |
 | `start` | `code, token` | Turnier: nur Host, ab 3 Spielern; auch für „neues Turnier“ → `{ok, version}` |
 | `react` | `code, token, emoji` | Emoji aus `👍 😂 😱 🔥 😭 🤝 👏 😈`, max. 1 pro Sekunde pro Spieler (auch Zuschauer) → `{ok, version}` |
-| `chat` | `code, token, text` | Turnier-Lobby (vor dem Start): Nachricht, 1–200 Zeichen, bereinigt wie Namen (Leerraum/Unsichtbares). Max. 1 pro 2 s pro Spieler; die letzten 50 bleiben; beim Start wird der Chat gelöscht. Sonst `409` → `{ok, version}` |
+| `chat` | `code, token, text` | Nur Turnier (Lobby, laufend, beendet; Duell → `409`): Nachricht, 1–200 Zeichen, bereinigt wie Namen (Leerraum/Unsichtbares). Max. 1 pro 2 s pro Spieler; die letzten 50 bleiben, bis der Raum gelöscht wird → `{ok, version}` |
 | `claim` | `code, token` | Sieg im eigenen Match beanspruchen, wenn Gegner > 45 s nicht gesehen; im Turnier zusätzlich frühestens 24 h nach Matchbeginn (`readyAt`) → `{ok, version}` |
 | `leave` | `code, token` | Raum verlassen (laufendes Match verloren; Host-Rolle wandert weiter) → `{ok, version}` |
 

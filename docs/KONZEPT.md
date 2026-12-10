@@ -39,7 +39,7 @@ Stufen:
 
 ### 3. Turnier
 - Host erstellt Turnierraum, teilt den Link; bis 16 Leute treten mit Namen bei.
-- Solange alle in der Lobby warten: **Lobby-Chat** (kurze Textnachrichten) und Emoji-Reaktionen. Der Chat wird beim Start gelöscht.
+- **Turnier-Chat** (kurze Textnachrichten) mit Emoji-Reaktionen in der Lobby und im Turnierbaum; er verschwindet mit dem Raum.
 - Host startet (ab 3 Spielern). K.-o.-System, zufällige Setzung, Freilose bei ungerader Zahl.
 - Alle Matches einer Runde laufen parallel. Wer gerade nicht spielt oder ausgeschieden ist, sieht den Turnierbaum live und kann Emoji-Reaktionen senden.
 - Sieger wird groß gefeiert; Host kann ein neues Turnier mit denselben Leuten starten.
@@ -115,5 +115,5 @@ In `localStorage` unter `rps.stats.v1`. Nichts davon geht an den Server. Siehe D
 
 ## Bewusst nicht enthalten
 
-- Konten, Bestenlisten über alle Spieler, Freitext-Chat im Spiel (Ausnahme: Lobby-Chat vor dem Turnierstart, siehe oben).
+- Konten, Bestenlisten über alle Spieler, Freitext-Chat im Spiel (Ausnahme: Turnier-Chat, siehe oben).
 - Matchmaking mit Fremden.
