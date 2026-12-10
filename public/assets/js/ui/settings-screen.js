@@ -1,9 +1,10 @@
-// Einstellungen: Name, Ton, Effekte, Benachrichtigungen.
+// Einstellungen: Name, Ton, Effekte, Benachrichtigungen, App installieren.
 import { h } from './dom.js';
 import { screenLayout, nameInput, toggleButton } from './components.js';
 import { showToast } from './toast.js';
 import * as audio from '../audio.js';
 import { createNotifier } from '../notify.js';
+import { installRow } from './install-card.js';
 
 export const title = 'Einstellungen';
 
@@ -44,7 +45,7 @@ function notifyRow(notifier) {
     toggle.el);
 }
 
-export function render({ settings, prefs, notifier = createNotifier() }) {
+export function render({ settings, prefs, notifier = createNotifier(), installer = null }) {
   const { el, body } = screenLayout({ id: 'settings', title: 'Einstellungen' });
   const sound = toggleButton({ label: 'Ton', pressed: audio.isEnabled(), iconOn: 'soundOn', iconOff: 'soundOff', className: 'toggle--switch', onChange: (on) => prefs.setSound(on) });
   const fxToggle = toggleButton({ label: 'Effekte reduzieren', pressed: settings.getReducedFx(), iconOn: 'calm', className: 'toggle--switch', onChange: (on) => prefs.setReducedFx(on) });
@@ -52,12 +53,14 @@ export function render({ settings, prefs, notifier = createNotifier() }) {
     sound.set(audio.isEnabled());
     fxToggle.set(settings.getReducedFx());
   });
+  const install = installRow(installer);
   body.append(
     h('div', { class: 'panel glass' }, nameInput({ settings, id: 'settings-name' }).el),
     h('div', { class: 'panel glass settings-list' },
       row('Ton', 'Synthetische Sounds bei Countdown, Treffern und Sieg.', sound.el),
       row('Effekte reduzieren', 'Keine Partikel, kein Wackeln – das Spiel bleibt gleich.', fxToggle.el),
-      notifyRow(notifier)),
+      notifyRow(notifier),
+      install.el),
     h('p', { class: 'muted settings__privacy' }, 'Keine Cookies, keine Tracker: Name, Einstellungen und Statistik bleiben nur in diesem Browser.'));
-  return { el, dispose: unsubscribe };
+  return { el, dispose: () => { unsubscribe(); install.dispose(); } };
 }

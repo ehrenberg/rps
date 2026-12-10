@@ -103,14 +103,18 @@ export function nameInput({ settings, id = 'player-name', label = 'Dein Name', o
   return { el, input };
 }
 
-/** Bestätigungsdialog (<dialog>), löst mit true/false auf. */
-export function confirmDialog({ title, text, confirmLabel = 'OK', cancelLabel = 'Abbrechen', danger = false }) {
+/**
+ * Bestätigungsdialog (<dialog>), löst mit true/false auf.
+ * content: optionaler Knoten unter dem Text; cancelLabel null → reiner Hinweis mit einem Button.
+ */
+export function confirmDialog({ title, text, content = null, confirmLabel = 'OK', cancelLabel = 'Abbrechen', danger = false }) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'dialog glass', 'aria-labelledby': 'dialog-title', 'aria-describedby': 'dialog-text' },
       h('h2', { class: 'dialog__title', id: 'dialog-title' }, title),
       h('p', { class: 'dialog__text', id: 'dialog-text' }, text),
+      content,
       h('div', { class: 'dialog__actions' },
-        h('button', { type: 'button', class: 'btn btn--ghost', value: 'cancel', onclick: () => dialog.close('cancel') }, cancelLabel),
+        cancelLabel ? h('button', { type: 'button', class: 'btn btn--ghost', value: 'cancel', onclick: () => dialog.close('cancel') }, cancelLabel) : null,
         h('button', { type: 'button', class: ['btn', danger ? 'btn--danger' : 'btn--primary'], onclick: () => dialog.close('ok') }, confirmLabel)));
     // Fokusfalle: Tab wechselt nur zwischen den Buttons (Escape schließt nativ → Abbrechen).
     dialog.addEventListener('keydown', (e) => {
