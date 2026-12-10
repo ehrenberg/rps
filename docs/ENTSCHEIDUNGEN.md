@@ -122,3 +122,12 @@ im Duell bleibt es bei 45 s. „Meine Spiele“ hat keine eigene 24-h-Grenze meh
 ziehen. Mit 24 h (bzw. 60 min für Lobbys) waren Links oft schon tot, und im Turnier gewann, wer als Erster da war
 und 45 s wartete. Datensparsamkeit bleibt gewahrt: beendete und ruhende Räume verschwinden weiterhin von selbst.
 Gegen Spam schützt weiter das Raumlimit (5 000) mit Verdrängung inaktiver Lobbys.
+
+### 2026-12-10 – Lobby-Chat im Turnier
+**Entscheidung (Basti):** In der Turnier-Lobby gibt es einen Chat mit kurzen Textnachrichten, dazu die
+Emoji-Reaktionen. Abweichung von „kein Freitext-Chat“ im Konzept, bewusst eng gehalten:
+- nur im Turnier und nur **vor dem Start** (danach `409`), beim Start wird der Chat **gelöscht**,
+- 1–200 Zeichen, bereinigt wie Namen, max. 1 Nachricht pro 2 s, die letzten 50 bleiben,
+- Anzeige nur per `textContent`, keine Links/Formatierung; der Raum wird wie gehabt automatisch gelöscht.
+**Begründung:** Beim Warten auf den Start will man sich kurz absprechen („Cem kommt gleich“). Moderation bleibt
+überschaubar, weil der Chat nur unter Leuten mit Einladungslink stattfindet und nicht dauerhaft gespeichert wird.

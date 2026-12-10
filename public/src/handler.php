@@ -37,6 +37,8 @@ function rps_handle(PDO $pdo, array $in, int $now, ?callable $chance = null): ar
             rps_tournament_start($r, $id)),
         'react' => rps_action_simple($pdo, $in, $now, static fn(array $r, string $id): array =>
             rps_room_react($r, $id, rps_valid_emoji($in['emoji'] ?? null), $now)),
+        'chat' => rps_action_simple($pdo, $in, $now, static fn(array $r, string $id): array =>
+            rps_room_chat($r, $id, rps_clean_chat($in['text'] ?? null), $now)),
         'claim' => rps_action_simple($pdo, $in, $now, static fn(array $r, string $id): array =>
             rps_room_claim($r, $id, $now)),
         'leave' => rps_action_simple($pdo, $in, $now, static fn(array $r, string $id): array =>

@@ -115,8 +115,16 @@ export function render({ params, settings, announce, navigate }) {
     });
   }
 
+  /** Lobby-Chat: true, wenn gesendet (dann wird das Eingabefeld geleert). */
+  const sendChat = (text) => api('chat', { code, token: creds.token, text })
+    .then(() => { poller?.poke(); return true; })
+    .catch((err) => { showError(err); return false; });
+
   function showLobby(state) {
-    const v = lobbyView({ state, me: creds.me, code, onStart: () => act('start'), onLeave: leaveRoom, announce });
+    const v = lobbyView({
+      state, me: creds.me, code, onStart: () => act('start'), onLeave: leaveRoom, announce,
+      onChat: sendChat, onReact: (emoji) => act('react', { emoji }),
+    });
     show({ kind: 'lobby', ...v });
   }
 

@@ -44,11 +44,16 @@ export function graphemes(s, seg = segmenter) {
  * passt, fällt samt Rest weg. Ohne Segmenter nach Codepoints, aber nie mit hängendem ZWJ/VS/Combining.
  */
 export function truncateName(s, seg = segmenter) {
+  return truncateText(s, NAME_MAX_LENGTH, NAME_MAX_CODEPOINTS, seg);
+}
+
+/** Wie truncateName, aber mit eigenen Grenzen (z. B. Chat-Nachrichten). */
+export function truncateText(s, maxGraphemes, maxCodepoints, seg = segmenter) {
   const out = [];
   let codepoints = 0;
   for (const g of graphemes(s, seg)) {
     const n = Array.from(g).length;
-    if (out.length >= NAME_MAX_LENGTH || codepoints + n > NAME_MAX_CODEPOINTS) break;
+    if (out.length >= maxGraphemes || codepoints + n > maxCodepoints) break;
     out.push(g);
     codepoints += n;
   }

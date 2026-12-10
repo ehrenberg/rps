@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 
 const T_VIEW_KEYS = ['version', 'now', 'code', 'type', 'variant', 'bestOf', 'status', 'me', 'host', 'players',
-    'matches', 'current', 'myMatch', 'series', 'rematch', 'bracket', 'round', 'champion', 'reactions'];
+    'matches', 'current', 'myMatch', 'series', 'rematch', 'bracket', 'round', 'champion', 'reactions', 'chat'];
 const T_MATCH_KEYS = ['id', 'p', 'score', 'target', 'cur', 'history', 'dropped', 'winner', 'end', 'from', 'readyAt'];
 
 function test_view_fairness_no_move_before_both_revealed(): void

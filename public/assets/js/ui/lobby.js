@@ -1,4 +1,4 @@
-// Lobby: Einladung teilen, warten (Duell) bzw. Spielerliste + Start (Turnier).
+// Lobby: Einladung teilen, warten (Duell) bzw. Spielerliste, Chat + Start (Turnier).
 import { h, replaceChildren } from './dom.js';
 import { icon } from './icons.js';
 import { screenLayout } from './components.js';
@@ -8,6 +8,7 @@ import { VARIANT_NAMES } from '../rules.js';
 import { singleFlight } from '../throttle.js';
 import { hrefFor } from '../router.js';
 import { createNotifier } from '../notify.js';
+import { lobbyChat } from './lobby-chat.js';
 
 export const MIN_TOURNAMENT_PLAYERS = 3;
 export const MAX_TOURNAMENT_PLAYERS = 16;
@@ -58,10 +59,12 @@ function notifyOffer(notifier, isDuel) {
 }
 
 /**
- * @param {{ state, me, code, onStart:()=>Promise|void, onLeave:()=>void, announce?:(text:string)=>void, notifier? }} o
+ * @param {{ state, me, code, onStart:()=>Promise|void, onLeave:()=>void, announce?:(text:string)=>void, notifier?,
+ *           onChat?:(text:string)=>Promise<boolean>, onReact?:(emoji:string)=>void }} o
+ *   onChat/onReact: nur im Turnier (Lobby-Chat mit Emoji-Reaktionen)
  * @returns {{ el, focus, update(state), dispose }}
  */
-export function lobbyView({ state: initial, me, code, onStart, onLeave, announce = null, notifier = createNotifier() }) {
+export function lobbyView({ state: initial, me, code, onStart, onLeave, announce = null, notifier = createNotifier(), onChat = null, onReact = null }) {
   const isDuel = initial.type === 'duel';
   const { el, body, heading } = screenLayout({
     id: 'lobby',
@@ -77,7 +80,8 @@ export function lobbyView({ state: initial, me, code, onStart, onLeave, announce
   const list = h('ul', { class: 'players', 'aria-label': 'Spieler' });
   const listPanel = h('section', { class: 'panel glass' }, h('h2', { class: 'panel__title' }, 'Spieler'), list);
   const leave = h('button', { type: 'button', class: 'btn btn--ghost', onclick: onLeave }, icon('door', { size: 18 }), 'Raum verlassen');
-  body.append(...[status, awayNote(isDuel), notifyOffer(notifier, isDuel), share, isDuel ? null : listPanel, h('div', { class: 'lobby__footer' }, leave)].filter(Boolean));
+  const chat = !isDuel && onChat ? lobbyChat({ me, onSend: onChat, onReact: onReact ?? (() => {}) }) : null;
+  body.append(...[status, awayNote(isDuel), notifyOffer(notifier, isDuel), share, isDuel ? null : listPanel, chat?.el, h('div', { class: 'lobby__footer' }, leave)].filter(Boolean));
   let lastState = initial;
   // „Turnier starten“ nur einmal anfragen, bis die Antwort da ist
   const start = singleFlight(() => onStart(), { onChange: () => update(lastState) });
@@ -92,6 +96,7 @@ export function lobbyView({ state: initial, me, code, onStart, onLeave, announce
       for (const p of players) if (!known.has(p.id) && p.id !== me) announce?.(`${p.name} ist beigetreten.`);
     }
     known = new Set(players.map((p) => p.id));
+    chat?.update(state);
     const isHost = state.host === me;
     if (isDuel) {
       replaceChildren(status, waitingAnimation('Warte auf deinen Gegner'),
