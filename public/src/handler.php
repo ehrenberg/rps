@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/game.php';
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/push.php';
 
 const RPS_CODE_ATTEMPTS = 20;
 const RPS_CLEANUP_PERCENT = 5;    // Wahrscheinlichkeit für Aufräumen bei Nicht-create-Requests
@@ -15,6 +16,7 @@ const RPS_CLEANUP_PERCENT = 5;    // Wahrscheinlichkeit für Aufräumen bei Nich
 function rps_handle(PDO $pdo, array $in, int $now, ?callable $chance = null): array
 {
     $chance ??= static fn(int $percent): bool => random_int(1, 100) <= $percent;
+    $GLOBALS['rps_push_actor'] = null;
     $action = $in['action'] ?? null;
     if ($action === 'create') {
         return rps_action_create($pdo, $in, $now);
@@ -43,6 +45,8 @@ function rps_handle(PDO $pdo, array $in, int $now, ?callable $chance = null): ar
             rps_room_claim($r, $id, $now)),
         'leave' => rps_action_simple($pdo, $in, $now, static fn(array $r, string $id): array =>
             rps_room_leave($r, $id)),
+        'vapid' => ['key' => rps_push_vapid($pdo)['public']],
+        'push' => rps_action_push($pdo, $in, $now),
         default => throw new RpsError('Unbekannte Aktion.', 400),
     };
 }
@@ -119,8 +123,27 @@ function rps_action_simple(PDO $pdo, array $in, int $now, callable $apply): arra
     $token = rps_valid_token($in['token'] ?? null);
     return rps_with_room($pdo, $code, $now, static function (array $room) use ($token, $now, $apply): array {
         $id = rps_room_require_player($room, $token);
+        $GLOBALS['rps_push_actor'] = $id;
         $room = rps_room_tick(rps_room_touch($room, $id, $now), $now);
         return [rps_room_stamp_ready($apply($room, $id), $now), static fn(int $v): array => ['ok' => true, 'version' => $v]];
+    });
+}
+
+/** `push`: Push-Adresse für diesen Platz speichern (sub) oder löschen (sub: null). Antwort {ok}. */
+function rps_action_push(PDO $pdo, array $in, int $now): array
+{
+    $code = rps_valid_code($in['code'] ?? null);
+    $token = rps_valid_token($in['token'] ?? null);
+    $sub = ($in['sub'] ?? null) === null ? null : rps_valid_push_sub($in['sub']);
+    return rps_db_transaction($pdo, static function () use ($pdo, $code, $token, $now, $sub): array {
+        $loaded = rps_db_load_room($pdo, $code, $now) ?? throw rps_room_not_found();
+        $id = rps_room_require_player($loaded['room'], $token);
+        if ($sub === null) {
+            rps_db_push_delete($pdo, $code, $id);
+        } else {
+            rps_db_push_save($pdo, $code, $id, $sub);
+        }
+        return ['ok' => true];
     });
 }
 
@@ -211,7 +234,13 @@ function rps_with_room(PDO $pdo, string $code, int $now, callable $fn): mixed
         $version = $loaded['version'];
         if (rps_room_essence($room) !== rps_room_essence($loaded['room'])) {
             $version++;
+            try {
+                rps_push_collect($pdo, $code, $loaded['room'], $room, $GLOBALS['rps_push_actor'] ?? null);
+            } catch (Throwable) {
+                error_log('rps push: Meldungen konnten nicht vorgemerkt werden'); // Spiel geht vor
+            }
         }
+        $GLOBALS['rps_push_actor'] = null;
         if ($room !== $loaded['room']) {
             // Nur inhaltliche Änderungen (echte Aktionen) verlängern die Lebensdauer, Anwesenheit nicht.
             $active = $version !== $loaded['version'] ? $now : $loaded['active'];

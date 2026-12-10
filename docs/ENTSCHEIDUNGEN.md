@@ -164,3 +164,15 @@ Baum: Freilose erscheinen nicht mehr als „Spiel gegen Freilos“, sondern als 
 Spiele werden nummeriert; eine erste Runde mit Freilosen heißt „Vorrunde“; Siege ohne normales Ergebnis werden
 erklärt (nicht rechtzeitig aufgedeckt / zu lange weg / verlassen). Unter 40 rem stehen die Runden untereinander
 statt seitlich scrollbar nebeneinander.
+
+### 2026-12-10 – Doch echtes Web-Push (Entscheidung Basti)
+Ohne Web-Push kam auf dem Handy nichts an: Android friert die Seite ein, sobald der Browser im Hintergrund ist
+oder der Bildschirm aus geht. Deshalb jetzt Web-Push nach RFC 8030/8291/8292, **ohne Bibliothek** (`src/push.php`:
+VAPID mit openssl, aes128gcm, Versand per curl nach der Antwort, kein Cron nötig).
+- Die Push-Adresse ist eine Kennung → bewusste Ausnahme von Regel 7: nur nach Zustimmung, nur je Spielerplatz,
+  wird mit dem Raum gelöscht (bzw. sofort bei 404/410 vom Push-Dienst oder beim Ausschalten).
+- Der Server spricht mit dem Push-Dienst des Browsers (Mozilla, Google, Apple, Microsoft) – nur mit diesen Hosts
+  (Allowlist gegen SSRF). Der Browser selbst lädt weiterhin nichts von fremden Servern (Regel 1 bleibt).
+- Inhalt Ende-zu-Ende verschlüsselt; der Push-Dienst sieht nur Zeitpunkt und Größe.
+- iPhone: nur in der installierten App (iOS 16.4+). Die Datenschutzerklärung auf bastianswelt.de sollte den
+  Push-Dienst erwähnen.
