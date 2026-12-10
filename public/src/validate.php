@@ -23,6 +23,8 @@ const RPS_CODE_LENGTH = 6;
 const RPS_NAME_MAX = 20;            // Grapheme (sichtbare Zeichen)
 const RPS_NAME_MAX_CODEPOINTS = 80; // hartes Limit gegen Combining-Spam
 const RPS_WATCH_MAX = 10;           // Räume pro `watch`-Request
+const RPS_CHAT_MAX = 200;           // Grapheme je Chat-Nachricht
+const RPS_CHAT_MAX_CODEPOINTS = 600;
 const RPS_EMOJIS = ['👍', '😂', '😱', '🔥', '😭', '🤝', '👏', '😈'];
 
 /** Zufällige Zeichenkette aus dem Raumcode-Alphabet (CSPRNG). */
@@ -236,6 +238,25 @@ function rps_valid_emoji(mixed $emoji): string
         throw new RpsError('Diese Reaktion gibt es nicht.', 400);
     }
     return $emoji;
+}
+
+/**
+ * Bereinigt eine Chat-Nachricht wie einen Namen (NFC, Leerraum → ein Leerzeichen, Unsichtbares raus),
+ * erlaubt 1–200 Grapheme und höchstens 600 Codepoints.
+ */
+function rps_clean_chat(mixed $text): string
+{
+    if (!is_string($text) || strlen($text) > 2400 || !mb_check_encoding($text, 'UTF-8')) {
+        throw new RpsError('Ungültige Nachricht.', 400);
+    }
+    $text = rps_strip_invisible(rps_normalize_nfc($text));
+    if ($text === '') {
+        throw new RpsError('Die Nachricht ist leer.', 400);
+    }
+    if (count(rps_graphemes($text)) > RPS_CHAT_MAX || mb_strlen($text, 'UTF-8') > RPS_CHAT_MAX_CODEPOINTS) {
+        throw new RpsError(sprintf('Die Nachricht darf höchstens %d Zeichen lang sein.', RPS_CHAT_MAX), 400);
+    }
+    return $text;
 }
 
 /**

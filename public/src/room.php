@@ -15,6 +15,8 @@ const RPS_IDLE_TOURNAMENT = 7 * 86400;       // Turnier ohne echte Aktion so lan
 const RPS_FINISHED_KEEP = 86400;             // beendete Räume nach der letzten Aktion noch so lange behalten
 const RPS_REACT_INTERVAL = 1;       // Sekunden zwischen zwei Reaktionen eines Spielers
 const RPS_REACTIONS_KEEP = 30;
+const RPS_CHAT_INTERVAL = 2;        // Sekunden zwischen zwei Chat-Nachrichten eines Spielers
+const RPS_CHAT_KEEP = 50;           // letzte n Nachrichten (Turnier-Lobby)
 const RPS_ROOM_MAX_PLAYERS = 32;    // Teilnehmer + Zuschauer (Turnier)
 const RPS_PLAYER_ID_CHARS = 5;
 
@@ -35,8 +37,10 @@ function rps_room_new(string $type, string $variant, int $bestOf): array
         'status' => 'lobby',
         'champion' => null,
         'reactions' => [],
+        'chat' => [],
         'nextMatch' => 1,
         'nextReaction' => 1,
+        'nextChat' => 1,
     ];
 }
 
@@ -50,6 +54,7 @@ function rps_player_new(string $name, string $tokenHash, int $now, bool $spectat
         'spectator' => $spectator,
         'left' => false,
         'lastReact' => null,
+        'lastChat' => null,
     ];
 }
 
@@ -295,6 +300,29 @@ function rps_room_react(array $room, string $id, string $emoji, int $now): array
     $room['reactions'][] = ['id' => $room['nextReaction'], 'from' => $id, 'emoji' => $emoji, 't' => $now];
     $room['nextReaction']++;
     $room['reactions'] = array_slice($room['reactions'], -RPS_REACTIONS_KEEP);
+    return $room;
+}
+
+/**
+ * Chat-Nachricht in der Turnier-Lobby (vor dem Start). Der Name wird mitgespeichert, weil
+ * Spieler, die die Lobby verlassen, aus dem Raum entfernt werden. Beim Start wird der Chat gelöscht.
+ */
+function rps_room_chat(array $room, string $id, string $text, int $now): array
+{
+    rps_room_require_active($room, $id);
+    if ($room['type'] !== 'tournament' || $room['status'] !== 'lobby') {
+        throw new RpsError('Der Chat ist nur in der Turnier-Lobby offen.', 409);
+    }
+    $last = $room['players'][$id]['lastChat'] ?? null;
+    if ($last !== null && $now - $last < RPS_CHAT_INTERVAL) {
+        throw new RpsError('Nicht so schnell – warte kurz bis zur nächsten Nachricht.', 429);
+    }
+    $chatId = $room['nextChat'] ?? 1;
+    $room['players'][$id]['lastChat'] = $now;
+    $room['chat'] = $room['chat'] ?? [];
+    $room['chat'][] = ['id' => $chatId, 'from' => $id, 'name' => $room['players'][$id]['name'], 'text' => $text, 't' => $now];
+    $room['chat'] = array_slice($room['chat'], -RPS_CHAT_KEEP);
+    $room['nextChat'] = $chatId + 1;
     return $room;
 }
 

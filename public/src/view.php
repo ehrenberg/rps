@@ -32,6 +32,7 @@ function rps_room_view(array $room, string $code, int $version, string $me, int 
         'round' => $isDuel ? null : rps_tournament_round($room),
         'champion' => $room['champion'],
         'reactions' => $room['reactions'],
+        'chat' => $room['chat'] ?? [],   // Turnier-Lobby; ältere Räume ohne Feld
     ];
 }
 

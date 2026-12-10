@@ -751,6 +751,34 @@ body:has(.reactions:not([hidden])) .toast { pointer-events: none; }  /* Klicks g
 .player-row__name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-row__tag { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.05rem 0.5rem; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; color: var(--accent-gold); background: rgb(255 210 63 / 0.12); }
 .player-row__tag--me { color: var(--accent-left); background: rgb(58 209 255 / 0.12); }
+
+/* Lobby-Chat (Turnier) */
+.chat__log {
+  display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: var(--sp-2); list-style: none;
+  max-height: min(18rem, 45vh); overflow-y: auto; overscroll-behavior: contain;
+  border-radius: var(--radius-sm); background: rgb(0 0 0 / 0.18);
+}
+.chat__msg {
+  display: flex; flex-direction: column; gap: 0.1rem; max-width: 85%; align-self: flex-start;
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); border-bottom-left-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid var(--border);
+  animation: history-in var(--dur) var(--ease-spring) both; overflow-wrap: anywhere;
+}
+.chat__msg--me {
+  align-self: flex-end; border-radius: var(--radius); border-bottom-right-radius: var(--radius-sm);
+  background: rgb(58 209 255 / 0.14); border-color: rgb(58 209 255 / 0.45);
+}
+.chat__meta { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-xs); }
+.chat__name { font-weight: 700; color: var(--accent-gold); }
+.chat__msg--me .chat__name { color: var(--accent-left); }
+.chat__time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.chat__text { white-space: pre-wrap; }
+.chat__empty { text-align: center; }
+.chat__form { display: flex; gap: var(--sp-2); }
+.chat__form .input-wrap { flex: 1; min-width: 0; }
+.chat__input { font-size: var(--fs-md); }
+.chat__send { flex: none; min-width: var(--tap); padding-inline: var(--sp-3); }
+.chat__react-label { font-size: var(--fs-sm); text-align: center; margin-top: var(--sp-1); }
 .dot { flex: none; width: 0.7rem; height: 0.7rem; border-radius: 50%; }
 .dot--on { background: var(--win); box-shadow: 0 0 0.5rem var(--win); }
 .dot--off { background: rgb(255 255 255 / 0.25); }

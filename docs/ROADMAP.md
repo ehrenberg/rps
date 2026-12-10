@@ -49,6 +49,9 @@ Jede Phase endet mit etwas Spielbarem. Abnahme jeweils im Browser (Desktop + Han
 - [x] Button „App installieren“ (Android/Desktop: Browser-Dialog, iOS: Anleitung), `sw.js` ohne Cache
 - [ ] Deployment nach [DEPLOYMENT.md](DEPLOYMENT.md), Checkliste abhaken
 
+## Wünsche nach dem Livegang
+- [x] Lobby-Chat im Turnier mit Emoji-Reaktionen (`chat`, E2E `tests/e2e/chat.test.mjs`)
+
 ## Querschnitt (Qualität)
 - [x] Docker-Entwicklungsumgebung (Apache + PHP 8.1 wie Netcup)
 - [x] gitleaks als Pre-Commit-Hook

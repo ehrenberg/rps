@@ -86,6 +86,13 @@ function onRoomEvent(ev) {
   notifier?.send({ title: ev.title, body: ev.text, code: ev.code });
 }
 
+/** Ereignis im offenen Raum bei verstecktem Tab: kein Toast (die Seite zeigt es ja), nur nach außen melden. */
+function onHiddenRoomEvent(ev) {
+  audio.play('join');
+  blinker?.alert(ev.title);
+  notifier?.send({ title: ev.title, body: ev.text, code: ev.code });
+}
+
 function startServices() {
   if (servicesLoading || rooms.list().length === 0) return;
   servicesLoading = true;
@@ -194,7 +201,7 @@ function render() {
 function show(route, screen) {
   current?.dispose?.();
   fx.clear?.();
-  const next = screen.render({ settings, prefs, announce, navigate, params: route.params, rooms, watcher: watcherHandle, installer });
+  const next = screen.render({ settings, prefs, announce, navigate, params: route.params, rooms, watcher: watcherHandle, installer, onHiddenEvent: onHiddenRoomEvent });
   current = next;
   document.title = route.name === 'home' ? APP_TITLE : `${screen.title} – ${APP_TITLE}`;
   root.dataset.route = route.name;

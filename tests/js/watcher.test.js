@@ -45,6 +45,18 @@ test('detectEvents: Turnier-Match, Zug, Revanche, Turnier vorbei', () => {
   assert.deepEqual(fin.map((e) => e.text), ['Turnier vorbei – Anna gewinnt!']);
 });
 
+test('detectEvents: Turnierstart aus der Lobby – mit Match, Freilos, Zuschauer', () => {
+  const m = detectEvents(tour(), tour({ version: 2, status: 'running', myMatch: 'm1', opponent: 'Cem', needsMove: true }));
+  assert.deepEqual(m.map((e) => e.kind), ['match', 'started', 'move']);
+  assert.equal(m[0].text, 'Das Turnier startet – dein erstes Match gegen Cem!');
+  assert.equal(m[0].title, 'Turnier startet!');
+  const bye = detectEvents(tour(), tour({ version: 2, status: 'running' }));
+  assert.deepEqual(bye.map((e) => [e.kind, e.key, e.text]), [['started', 'started', 'Das Turnier hat begonnen – du hast ein Freilos.']]);
+  const spec = detectEvents(tour({ spectator: true }), tour({ version: 2, status: 'running', spectator: true }));
+  assert.deepEqual(spec.map((e) => e.text), ['Das Turnier hat begonnen – schau zu!']);
+  assert.deepEqual(detectEvents(tour(), tour({ version: 2, status: 'running' }), { notified: ['started'] }), []);
+});
+
 test('detectEvents: nichts ohne Ausgangslage, bei unchanged, für Zuschauer oder schon Gemeldetes', () => {
   assert.deepEqual(detectEvents(null, duel({ status: 'running', opponent: 'Ben' })), []);
   assert.deepEqual(detectEvents(duel(), { version: 1, unchanged: true }), []);
