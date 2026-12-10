@@ -97,7 +97,7 @@ createPoller({ code, token, onState, onError, onOnline }) → { start(), stop(),
 
 ### `storage` (Schlüssel)
 `rps.name`, `rps.sound`, `rps.reducedFx`, `rps.stats.v1`, `rps.ai.history.v1`,
-`rps.rooms.v1` (offene Räume, s. `rooms.js`), `rps.notify`, `rps.notifyHint`.
+`rps.rooms.v1` (offene Räume, s. `rooms.js`), `rps.notify`, `rps.notifyHint`; sessionStorage `rps.notifyNo.<code>`.
 Früher: `rps.token.<code>` + `rps.me.<code>` (sessionStorage) – wird beim Start übernommen und gelöscht.
 
 ### `rooms.js` (DOM-frei) – „Meine Spiele“
@@ -139,23 +139,32 @@ je Anfrage, bei mehr rotierend – mit `since` = gemerkte `summary.version`. Ruh
 Änderungen im Store auf; beim Sichtbarwerden des Tabs sofort. `gone` (left/forbidden/notFound) → Eintrag
 löschen (nur wenn das Token noch dasselbe ist).
 Ereignisse (`kind` → Schlüssel in `notified`, je Raum + Schlüssel nur einmal, auch über Reloads):
-`joined` (Duell: Lobby → running mit Gegner), `match:<id>` (Turnier: neues myMatch), `rematch:<version>`,
+`joined` (Duell: Lobby → running mit Gegner), `match:<id>` (Turnier: neues myMatch; beim Turnierstart
+„Das Turnier startet – dein erstes Match gegen …“), `started` (Turnier: Lobby → running, greift bei Freilos/Zuschauer), `rematch:<version>`,
 `move:<myMatch>` (needsMove wurde true; erneut erst nach `markOpened`), `finished:<version>` (Turnier vorbei).
 Pro Abfrage und Raum wird nur das wichtigste gemeldet (`EVENT_PRIORITY`), es landet auch in `alerts` (Badge).
 `updated` allein ist kein Ereignis.
 
 ### `notify.js` – Benachrichtigungen außerhalb der Seite
 ```js
-createNotifier({ NotificationImpl?, storage?, isHidden?, focus?, onOpen(code) }) → {
+createNotifier({ NotificationImpl?, storage?, sessionStore?, getRegistration?, isHidden?, focus?, onOpen(code) }) → {
   supported, permission() → 'granted'|'denied'|'default'|'unsupported', isEnabled(),
   enable() → Promise<permission>  // nur aus einem Klick; fragt den Browser, setzt rps.notify
   disable(), shouldOfferHint(), dismissHint(),
+  shouldOfferForRoom(code), dismissForRoom(code)  // Turnier-Lobby: anbieten, solange nicht erlaubt
   send({ title, body, code, tag? }) → Notification|null  // nur bei verstecktem Tab + Erlaubnis, sonst still
 }
 createTitleBlinker({ doc?, timers?, intervalMs? = 1000 }) → { alert(text) → bool, stop(), dispose(), active, count }
 ```
-Ohne Service Worker; Icon `assets/img/icon-192.png`, `tag: rps-<code>` (zwei Tabs → eine Meldung).
-Klick fokussiert das Fenster und öffnet den Raum. Wirft der Konstruktor (Android ohne SW) → still.
+Icon `assets/img/icon-192.png`, `tag: rps-<code>` (zwei Tabs → eine Meldung).
+Klick fokussiert das Fenster und öffnet den Raum. Wirft der Konstruktor (Android-Chrome) → über
+`navigator.serviceWorker.getRegistration()` + `showNotification(…, { data: { url: './#<code>' } })`; den Klick
+behandelt dann `sw.js`. Ohne Registrierung still.
+Turnier-Lobby: Angebot in jeder Lobby, solange die Erlaubnis fehlt (`default`, oder `granted` ohne `rps.notify`);
+nicht bei `denied` oder bewusst ausgeschaltet. „Nein, danke“ gilt nur für diesen Raum (`sessionStorage`
+`rps.notifyNo.<code>`). Der gerade offene Raum (`ui/room.js`) meldet Ereignisse bei verstecktem Tab selbst
+(`detectEvents` gegen die gespeicherte Kurzfassung) über `onHiddenEvent` an `main.js` → Ton, Tab-Titel,
+System-Benachrichtigung (kein Toast).
 Tab-Titel wechselt nur bei verstecktem Tab zwischen normal und „(n) Ben ist da!“ und wird beim
 Sichtbarwerden zurückgesetzt. `main.js` lädt `watcher.js`/`notify.js` erst, sobald es offene Räume gibt
 (Startseite bleibt bei 22 Requests), und verbindet alles: Ereignis → Toast mit „Zum Spiel“ (15 s,

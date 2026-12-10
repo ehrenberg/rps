@@ -15,12 +15,18 @@ import { summaryFromState } from '../rooms.js';
 import { VARIANT_NAMES } from '../rules.js';
 import { recordTournament, recordMatch } from '../stats.js';
 import { hrefFor } from '../router.js';
+import { detectEvents } from '../watcher.js';
 import * as fx from '../fx.js';
 import * as audio from '../audio.js';
 
 export const title = 'Online-Raum';
 
-export function render({ params, settings, announce, navigate }) {
+/**
+ * @param {{ params, settings, announce, navigate, onHiddenEvent?:(ev:{code,kind,key,text,title})=>void }} o
+ *   onHiddenEvent: Ereignis im gerade offenen Raum, während der Tab im Hintergrund ist
+ *   (z. B. Turnierstart in der Lobby) → Ton, Tab-Titel, System-Benachrichtigung.
+ */
+export function render({ params, settings, announce, navigate, onHiddenEvent = null }) {
   const { code } = params;
   const session = createRoomSession();
   const root = h('div', { class: 'room' });
@@ -162,12 +168,24 @@ export function render({ params, settings, announce, navigate }) {
     const host = state.players?.find((p) => p.id === state.host)?.name ?? null;
     const stage = state.type === 'tournament' && state.status === 'running' && state.round && state.bracket?.length
       ? roundTitle(state.round - 1, state.bracket.length) : null;
-    session.store.update(code, (e) => (e.token !== creds.token ? undefined : {
-      ...e, summary, type: state.type, variant: state.variant, bestOf: state.bestOf, host,
-      opponent: summary.opponent ?? e.opponent, stage,
-      role: self?.spectator ? 'spectator' : state.host === me ? 'host' : 'player',
-      alerts: [], opened: Date.now(),
-    }));
+    const hidden = document.visibilityState === 'hidden';
+    let top = null;
+    session.store.update(code, (e) => {
+      if (e.token !== creds.token) return undefined;
+      // Im Hintergrund-Tab sieht niemand den Raum – wie der Wächter einmal Bescheid sagen
+      const fresh = hidden && onHiddenEvent ? detectEvents(e.summary, summary, { notified: e.notified }) : [];
+      top = fresh[0] ?? null;
+      return {
+        ...e, summary, type: state.type, variant: state.variant, bestOf: state.bestOf, host,
+        opponent: summary.opponent ?? e.opponent, stage,
+        role: self?.spectator ? 'spectator' : state.host === me ? 'host' : 'player',
+        notified: fresh.length ? [...(e.notified ?? []), ...fresh.map((x) => x.key)] : e.notified,
+        alerts: [], opened: Date.now(),
+      };
+    });
+    if (top) {
+      try { onHiddenEvent({ code, ...top }); } catch (err) { console.error(err); }
+    }
   }
 
   function route(state) {
