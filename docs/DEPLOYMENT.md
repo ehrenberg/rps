@@ -178,10 +178,16 @@ nachgetragenes `SetEnv` würde beim nächsten Upload überschrieben). Der Pfad s
   (16/32/48) für Browser/Crawler, die `/favicon.ico` ungefragt abrufen.
 - PNG/ICO werden mit `npm run icons` aus `icon.svg`/`icon-maskable.svg` erzeugt (rsvg-convert/ImageMagick,
   sonst Docker-Image `dpokidov/imagemagick`) und committet.
-- **Kein Service Worker.** Installierbar ist die App heute auch ohne (Chrome verlangt keinen Fetch-Handler
-  mehr, iOS hat das nie getan). Ein Offline-Cache brächte nur den Computer-Modus offline, kostet aber
-  Update-Probleme (Assets ohne Hash im Dateinamen → alte Versionen hängen im Cache) und zusätzliche
-  Komplexität. Gegebenenfalls später nachrüsten, dann ohne jegliches Tracking.
+- **Installieren:** Karte „App installieren“ auf der Startseite und Zeile in den Einstellungen. Chrome/Edge (Android,
+  Desktop) bieten `beforeinstallprompt` an → eigener Button öffnet den Browser-Dialog. iPhone/iPad kennen das nicht,
+  dort zeigt der Button die Anleitung „Teilen → Zum Home-Bildschirm“. Läuft die App schon installiert
+  (`display-mode: standalone`), verschwindet die Karte.
+- **Service Worker `sw.js` ohne Cache.** Installierbar ist die App auch ohne (Chrome verlangt seit Version 108 keinen
+  Fetch-Handler mehr, iOS hat das nie getan). `sw.js` existiert nur, damit Android-Chrome System-Benachrichtigungen
+  (`registration.showNotification`) zeigen und per Klick die App öffnen kann. Bewusst **kein fetch-Handler, kein
+  Offline-Cache**: der brächte nur den Computer-Modus offline, kostet aber Update-Probleme (Assets ohne Hash im
+  Dateinamen → alte Versionen hängen im Cache). `.htaccess` liefert `sw.js` mit `Cache-Control: no-cache`.
+  Kein Tracking.
 - `robots.txt`: alles erlaubt außer `/api.php`, `/src/`, `/data/`.
 - Keine eigene 404-Seite / kein `ErrorDocument`: Die App nutzt Hash-Routing (`#/…`), der Server sieht nie
   App-Routen. Ein 404 betrifft nur wirklich fehlende Dateien und bleibt ehrlich ein 404.

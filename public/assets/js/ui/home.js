@@ -1,9 +1,10 @@
-// Startscreen: Logo, Name, „Meine Spiele“ (nur mit offenen Räumen), Spielmodi.
+// Startscreen: Logo, Name, „Meine Spiele“ (nur mit offenen Räumen), Spielmodi, ggf. „App installieren“.
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { nameInput, countBadge } from './components.js';
 import { logo } from './logo.js';
 import { hrefFor } from '../router.js';
+import { installCard } from './install-card.js';
 
 export const title = 'Start';
 
@@ -41,13 +42,15 @@ function gamesCard(rooms) {
   return { el: card, dispose: rooms?.subscribe(update) ?? (() => {}) };
 }
 
-export function render({ settings, rooms = null }) {
+export function render({ settings, rooms = null, installer = null }) {
   const games = gamesCard(rooms);
+  const install = installCard(installer);
   const el = h('section', { class: 'screen screen--home', 'aria-labelledby': 'home-title' },
     h('div', { class: 'hero' },
       logo(),
       h('p', { class: 'hero__tagline' }, 'Das älteste Duell der Welt – schöner als je zuvor.')),
     h('div', { class: 'home__name glass' }, nameInput({ settings }).el),
-    h('nav', { class: 'cards', 'aria-label': 'Spielmodi' }, games.el, MODES.map(modeCard)));
-  return { el, dispose: games.dispose };
+    h('nav', { class: 'cards', 'aria-label': 'Spielmodi' }, games.el, MODES.map(modeCard)),
+    install.el);
+  return { el, dispose: () => { games.dispose(); install.dispose(); } };
 }

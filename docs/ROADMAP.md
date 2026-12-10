@@ -46,6 +46,7 @@ Jede Phase endet mit etwas Spielbarem. Abnahme jeweils im Browser (Desktop + Han
 ## Phase 6 – Feinschliff & Livegang
 - [x] Barrierefreiheit (Tastatur, Fokus, ARIA-Live für Ergebnisse, Kontrast) – axe-Test `tests/e2e/a11y.test.mjs` (AXE_PATH)
 - [x] Favicon, Manifest (optional PWA ohne Service-Worker-Tracking)
+- [x] Button „App installieren“ (Android/Desktop: Browser-Dialog, iOS: Anleitung), `sw.js` ohne Cache
 - [ ] Deployment nach [DEPLOYMENT.md](DEPLOYMENT.md), Checkliste abhaken
 
 ## Querschnitt (Qualität)

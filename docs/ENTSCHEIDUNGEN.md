@@ -122,3 +122,12 @@ im Duell bleibt es bei 45 s. „Meine Spiele“ hat keine eigene 24-h-Grenze meh
 ziehen. Mit 24 h (bzw. 60 min für Lobbys) waren Links oft schon tot, und im Turnier gewann, wer als Erster da war
 und 45 s wartete. Datensparsamkeit bleibt gewahrt: beendete und ruhende Räume verschwinden weiterhin von selbst.
 Gegen Spam schützt weiter das Raumlimit (5 000) mit Verdrängung inaktiver Lobbys.
+
+### 2026-12-10 – „App installieren“-Button und Service Worker ohne Cache
+**Entscheidung (Wunsch Basti):** Startseite (wegklickbar) und Einstellungen bieten „App installieren“ an:
+über `beforeinstallprompt` (Chrome/Edge) bzw. auf iPhone/iPad mit einer Anleitung „Teilen → Zum Home-Bildschirm“.
+Dazu kommt `public/sw.js` – **ohne fetch-Handler und ohne Cache**, nur für Klicks auf System-Benachrichtigungen.
+**Begründung:** Zum Installieren braucht Chrome keinen Service Worker mehr, Android-Chrome zeigt Benachrichtigungen
+aber nur über `registration.showNotification()`. Ein Offline-Cache bliebe wegen Assets ohne Hash im Dateinamen
+riskant (veraltete Versionen) und brächte wenig, weil Online-Spiele ohnehin Netz brauchen. Ändert den Punkt
+„Kein Service Worker“ in DEPLOYMENT.md.
