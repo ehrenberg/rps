@@ -159,6 +159,19 @@ test('KI beobachtet jede Runde (auch Unentschieden) und erklärt sich', async ()
   assert.equal(view.last('setInsight')[1], 'Ich glaube, du magst Stein.');
 });
 
+test('Gedankenleser zeigt sein Gedächtnis schon vor der ersten Runde', async () => {
+  const { view } = await setup({ level: 4, variant: 'classic', bestOf: 3 }, ['rock'], 'Du spielst gern Stein.');
+  const names = view.names();
+  assert.ok(names.indexOf('setInsight') > names.indexOf('setup'));
+  assert.ok(names.indexOf('setInsight') < names.indexOf('setRoundOpen'));
+  assert.equal(view.last('setInsight')[1], 'Du spielst gern Stein.');
+});
+
+test('Stufen 1–3: keine Gedanken zum Spielstart', async () => {
+  const { view } = await setup({ level: 3, variant: 'classic', bestOf: 3 }, ['rock'], 'x');
+  assert.ok(!view.names().includes('setInsight'));
+});
+
 test('Manipulierter Beweis wird als unfair erkannt', async () => {
   const adapter = createCpuOpponent({ level: 1, variant: 'classic', bestOf: 3 }, { createAI: scriptedAI(['rock']) });
   const view = fakeView();

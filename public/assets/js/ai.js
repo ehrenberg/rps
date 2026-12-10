@@ -305,7 +305,10 @@ function mindReaderBrain(h, random, initial) {
 
   const explain = () => {
     const b = best();
-    if (!b) return 'Ich beobachte dich noch …';
+    if (!b) {
+      if (hist.length === 0) return 'Ich beobachte dich noch …';
+      return `Ich kenne schon ${hist.length} ${hist.length === 1 ? 'Zug' : 'Züge'} von dir, sehe aber gerade kein klares Muster …`;
+    }
     const name = (i) => MOVE_NAMES[h.moves[i]];
     if (b.variant === 1) return 'Ich vermute, du versuchst mich zu kontern – also kontere ich deinen Konter.';
     if (b.variant === 2) return 'Ich denke um zwei Ecken: Du erwartest, dass ich deinen Konter kontere.';
