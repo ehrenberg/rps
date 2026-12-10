@@ -140,3 +140,12 @@ Emoji-Reaktionen. Abweichung von „kein Freitext-Chat“ im Konzept, bewusst en
 - Anzeige nur per `textContent`, keine Links/Formatierung; der Raum wird wie gehabt automatisch gelöscht.
 **Begründung:** Beim Warten auf den Start will man sich kurz absprechen („Cem kommt gleich“). Moderation bleibt
 überschaubar, weil der Chat nur unter Leuten mit Einladungslink stattfindet und nicht dauerhaft gespeichert wird.
+
+### 2026-12-10 – Benachrichtigung beim Turnierstart (ohne Web-Push)
+Die Turnier-Lobby bietet die Benachrichtigungs-Erlaubnis an, solange sie fehlt (nicht nur einmalig); „Nein, danke“
+gilt pro Raum. Beim Start meldet sich auch der gerade offene Lobby-Tab, wenn er im Hintergrund ist. Auf Android
+läuft die Meldung über den Service Worker (`showNotification`), weil `new Notification()` dort nicht erlaubt ist.
+**Bewusst kein Web-Push:** Er bräuchte den Push-Dienst des Browser-Herstellers (Google/Mozilla/Apple), dauerhaft
+gespeicherte Push-Endpunkte (Kennungen) und VAPID-Schlüssel – das widerspricht Regel 1 und 7. Folge: Gemeldet wird
+nur, solange die Seite im Browser offen ist (Hintergrund-Tab genügt; mobile Browser frieren lange ungenutzte Tabs
+aber irgendwann ein).

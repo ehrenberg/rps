@@ -10,7 +10,7 @@ export const WATCH_BACKOFF_MAX_MS = 60_000;
 /** Höchstzahl Räume pro Anfrage (Server-Limit); bei mehr Räumen wird rotiert. */
 export const WATCH_MAX_ROOMS = 10;
 /** Pro Abfrage wird je Raum nur das wichtigste Ereignis gemeldet (die anderen gelten als erledigt). */
-export const EVENT_PRIORITY = Object.freeze(['joined', 'match', 'rematch', 'move', 'finished']);
+export const EVENT_PRIORITY = Object.freeze(['joined', 'match', 'started', 'rematch', 'move', 'finished']);
 
 /** Wartezeit nach n Fehlern in Folge: 4 s, 8 s, 16 s … höchstens 60 s. */
 export function watchBackoff(failures, base = WATCH_MS.visible) {
@@ -32,8 +32,17 @@ export function detectEvents(prev, next, { notified = [] } = {}) {
   if (next.type === 'duel' && next.status === 'running' && opp && (prev.status === 'lobby' || !prev.opponent)) {
     add('joined', 'joined', `${opp} ist da – euer Duell startet!`, `${opp} ist da!`);
   }
+  const tourStarted = next.type === 'tournament' && prev.status === 'lobby' && next.status === 'running';
   if (next.type === 'tournament' && !next.spectator && next.myMatch && next.myMatch !== prev.myMatch) {
-    add('match', `match:${next.myMatch}`, opp ? `Dein Turnier-Match gegen ${opp} beginnt!` : 'Dein Turnier-Match beginnt!', 'Dein Match beginnt!');
+    if (tourStarted) {
+      add('match', `match:${next.myMatch}`, opp ? `Das Turnier startet – dein erstes Match gegen ${opp}!` : 'Das Turnier startet – dein erstes Match beginnt!', 'Turnier startet!');
+    } else {
+      add('match', `match:${next.myMatch}`, opp ? `Dein Turnier-Match gegen ${opp} beginnt!` : 'Dein Turnier-Match beginnt!', 'Dein Match beginnt!');
+    }
+  }
+  // Turnierstart ohne eigenes Match (Freilos, Zuschauer): trotzdem Bescheid sagen
+  if (tourStarted) {
+    add('started', 'started', next.spectator ? 'Das Turnier hat begonnen – schau zu!' : 'Das Turnier hat begonnen – du hast ein Freilos.', 'Turnier gestartet!');
   }
   if (next.rematchWanted && !prev.rematchWanted) {
     add('rematch', `rematch:${next.version ?? ''}`, `${opp ?? 'Dein Gegner'} will eine Revanche!`, 'Revanche?');

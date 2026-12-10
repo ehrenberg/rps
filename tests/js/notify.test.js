@@ -85,8 +85,42 @@ test('Notifier: Konstruktor wirft (Android ohne Service Worker) → still null',
   const N = fakeNotification('granted');
   const Throwing = class extends N { constructor() { super('x', {}); throw new TypeError('Illegal constructor'); } };
   Throwing.permission = 'granted';
-  const n = createNotifier({ NotificationImpl: Throwing, storage: memoryStorage({ [NOTIFY_KEY]: '1' }), isHidden: () => true });
+  const n = createNotifier({ NotificationImpl: Throwing, storage: memoryStorage({ [NOTIFY_KEY]: '1' }), isHidden: () => true, getRegistration: async () => null });
   assert.equal(n.send({ title: 'x', body: 'y', code: 'abc234' }), null);
+});
+
+test('Notifier: Konstruktor wirft → Service Worker zeigt die Meldung mit Raum-URL', async () => {
+  const N = fakeNotification('granted');
+  const Throwing = class extends N { constructor() { super('x', {}); throw new TypeError('Illegal constructor'); } };
+  Throwing.permission = 'granted';
+  const shown = [];
+  const reg = { showNotification: async (title, opts) => { shown.push({ title, opts }); } };
+  const n = createNotifier({ NotificationImpl: Throwing, storage: memoryStorage({ [NOTIFY_KEY]: '1' }), isHidden: () => true, getRegistration: async () => reg });
+  assert.equal(n.send({ title: 'Turnier startet!', body: 'Los geht’s', code: 'abc234' }), null);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(shown, [{ title: 'Turnier startet!', opts: { body: 'Los geht’s', tag: 'rps-abc234', icon: NOTIFY_ICON, lang: 'de', data: { url: './#abc234' } } }]);
+});
+
+test('Notifier: Turnier-Lobby bietet die Erlaubnis an, bis sie erteilt ist', async () => {
+  const N = fakeNotification('default', 'default');
+  const storage = memoryStorage({ [NOTIFY_HINT_KEY]: '1' }); // allgemeiner Hinweis schon weggeklickt
+  const sessionStore = memoryStorage();
+  const n = createNotifier({ NotificationImpl: N, storage, sessionStore });
+  assert.equal(n.shouldOfferHint(), false);
+  assert.equal(n.shouldOfferForRoom('abc234'), true, 'trotzdem im Turnier');
+  await n.enable(); // Browser-Dialog nur geschlossen → weiter anbieten
+  assert.equal(n.shouldOfferForRoom('abc234'), true);
+  n.dismissForRoom('abc234');
+  assert.equal(n.shouldOfferForRoom('abc234'), false, '„Nein, danke“ gilt für diesen Raum');
+  assert.equal(n.shouldOfferForRoom('xyz234'), true, 'aber nicht für das nächste Turnier');
+  N.permission = 'denied';
+  assert.equal(n.shouldOfferForRoom('xyz234'), false, 'blockiert → nicht nerven');
+  N.permission = 'granted';
+  assert.equal(n.shouldOfferForRoom('xyz234'), false, 'nach Ablehnung im App-Dialog (rps.notify=0) nicht');
+  storage.removeItem(NOTIFY_KEY);
+  assert.equal(n.shouldOfferForRoom('xyz234'), true, 'Browser erlaubt, App nie gefragt → ein Klick');
+  storage.setItem(NOTIFY_KEY, '1');
+  assert.equal(n.shouldOfferForRoom('xyz234'), false, 'schon an');
 });
 
 function fakeDoc(title = 'Meine Spiele – Schere Stein Papier') {

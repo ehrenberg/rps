@@ -1,20 +1,34 @@
-// Benachrichtigungen außerhalb der Seite: System-Benachrichtigung (Notification API, ohne Service Worker)
-// und blinkender Tab-Titel. DOM-frei bis auf document.title; alles injizierbar für Tests.
+// Benachrichtigungen außerhalb der Seite: System-Benachrichtigung (Notification API; wo der Konstruktor
+// nicht erlaubt ist, z. B. Android-Chrome, über den Service Worker) und blinkender Tab-Titel. DOM-frei bis auf document.title; alles injizierbar für Tests.
 // Vertrag: docs/SCHNITTSTELLEN.md („notify.js“).
 import { safeStorage } from './settings.js';
+import { hrefFor } from './router.js';
 
 export const NOTIFY_KEY = 'rps.notify';          // '1' = Nutzer möchte System-Benachrichtigungen
 export const NOTIFY_HINT_KEY = 'rps.notifyHint'; // '1' = Hinweis in der Lobby wurde beantwortet
 export const NOTIFY_ICON = 'assets/img/icon-192.png';
 export const TITLE_BLINK_MS = 1000;
+/** sessionStorage-Präfix: „Nein, danke“ im Turnier-Hinweis gilt nur für diesen Raum (und diesen Tab). */
+export const NOTIFY_NO_PREFIX = 'rps.notifyNo.';
+
+/** Service-Worker-Registrierung, falls die Seite eine hat (sonst null). */
+function defaultRegistration() {
+  const sw = globalThis.navigator?.serviceWorker;
+  if (!sw?.getRegistration) return Promise.resolve(null);
+  return sw.getRegistration().catch(() => null);
+}
 
 /**
- * @param {{ NotificationImpl?, storage?, isHidden?:()=>boolean, focus?:()=>void, onOpen?:(code:string)=>void }} o
+ * @param {{ NotificationImpl?, storage?, sessionStore?, getRegistration?:()=>Promise<object|null>,
+ *           isHidden?:()=>boolean, focus?:()=>void, onOpen?:(code:string)=>void }} o
  *   onOpen: Klick auf die Benachrichtigung → Raum öffnen
+ *   getRegistration: Service Worker für showNotification (Android: new Notification() wirft dort)
  */
 export function createNotifier({
   NotificationImpl = globalThis.Notification,
   storage = safeStorage(),
+  sessionStore = safeStorage(globalThis.sessionStorage),
+  getRegistration = defaultRegistration,
   isHidden = () => globalThis.document?.visibilityState === 'hidden',
   focus = () => globalThis.focus?.(),
   onOpen = () => {},
@@ -55,6 +69,20 @@ export function createNotifier({
     },
     dismissHint() { storage.setItem(NOTIFY_HINT_KEY, '1'); },
     /**
+     * Turnier-Lobby: Erlaubnis anbieten, solange sie nicht erteilt ist – auch wenn der allgemeine Hinweis
+     * schon einmal weggeklickt wurde. Nicht bei blockiert, nicht wenn in den Einstellungen bewusst
+     * ausgeschaltet (Erlaubnis da, rps.notify = '0'), nicht nach „Nein, danke“ für diesen Raum.
+     */
+    shouldOfferForRoom(code) {
+      if (!supported || notifier.isEnabled()) return false;
+      if (code && sessionStore.getItem(NOTIFY_NO_PREFIX + code) === '1') return false;
+      const p = permission();
+      return p === 'default' || (p === 'granted' && storage.getItem(NOTIFY_KEY) === null);
+    },
+    dismissForRoom(code) {
+      if (code) sessionStore.setItem(NOTIFY_NO_PREFIX + code, '1');
+    },
+    /**
      * Benachrichtigung zeigen – nur bei verstecktem Tab und erteilter Erlaubnis, sonst still.
      * @returns {object|null} die Notification oder null
      */
@@ -69,7 +97,13 @@ export function createNotifier({
         };
         return n;
       } catch {
-        return null; // z. B. Android-Chrome: nur mit Service Worker erlaubt → still
+        // Android-Chrome: nur über den Service Worker erlaubt. Klick behandelt dort sw.js (data.url).
+        const data = code ? { url: `./${hrefFor('room', { code })}` } : { url: './' };
+        Promise.resolve()
+          .then(() => getRegistration())
+          .then((reg) => reg?.showNotification?.(title, { body, tag, icon: NOTIFY_ICON, lang: 'de', data }))
+          .catch(() => { /* still */ });
+        return null;
       }
     },
   };
