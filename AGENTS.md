@@ -26,6 +26,8 @@ Shared Hosting. Details: [docs/KONZEPT.md](docs/KONZEPT.md), [docs/ARCHITEKTUR.m
 6. **Nutzertext nie per `innerHTML`.** Immer `textContent` / DOM-APIs.
 7. **Räume werden gelöscht, sobald sie beendet sind oder ruhen** (beendet: 24 h, ohne echte Aktion: Duell 3 Tage,
    Turnier 7 Tage, spätestens 14 Tage nach Erstellung). Keine IP-Adressen oder sonstige Kennungen speichern.
+   Einzige Ausnahme: die Web-Push-Adresse eines Spielerplatzes (nur nach Zustimmung, Tabelle `push_subs`),
+   sie wird mit dem Raum gelöscht. Push geht nur an die bekannten Push-Dienste der Browser (`src/push.php`).
 8. **Impressum/Datenschutz nicht selbst schreiben**, nur auf bastianswelt.de verlinken.
 
 ## Arbeitsweise

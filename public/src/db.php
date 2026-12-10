@@ -75,6 +75,56 @@ function rps_db_schema(PDO $pdo): void
     $pdo->exec('DROP INDEX IF EXISTS rooms_created');
     $pdo->exec('CREATE INDEX IF NOT EXISTS rooms_expires ON rooms(expires)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS rooms_status_updated ON rooms(status, updated)');
+    // Web-Push: Adresse je Spielerplatz, verschwindet mit dem Raum (rps_db_cleanup, Verdrängung)
+    $pdo->exec('CREATE TABLE IF NOT EXISTS push_subs (
+        code     TEXT NOT NULL,
+        player   TEXT NOT NULL,
+        endpoint TEXT NOT NULL,
+        p256dh   TEXT NOT NULL,
+        auth     TEXT NOT NULL,
+        PRIMARY KEY (code, player)
+    )');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+}
+
+function rps_db_meta_get(PDO $pdo, string $key): ?string
+{
+    $st = $pdo->prepare('SELECT value FROM meta WHERE key = ?');
+    $st->execute([$key]);
+    $v = $st->fetchColumn();
+    return $v === false ? null : (string) $v;
+}
+
+/** Legt einen Wert an, falls es ihn noch nicht gibt (der erste gewinnt). */
+function rps_db_meta_add(PDO $pdo, string $key, string $value): void
+{
+    $pdo->prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)')->execute([$key, $value]);
+}
+
+/** @return list<array{player:string,endpoint:string,p256dh:string,auth:string}> */
+function rps_db_push_subs(PDO $pdo, string $code): array
+{
+    $st = $pdo->prepare('SELECT player, endpoint, p256dh, auth FROM push_subs WHERE code = ?');
+    $st->execute([$code]);
+    return $st->fetchAll();
+}
+
+/** @param array{endpoint:string,p256dh:string,auth:string} $sub */
+function rps_db_push_save(PDO $pdo, string $code, string $player, array $sub): void
+{
+    $pdo->prepare('INSERT OR REPLACE INTO push_subs (code, player, endpoint, p256dh, auth) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$code, $player, $sub['endpoint'], $sub['p256dh'], $sub['auth']]);
+}
+
+function rps_db_push_delete(PDO $pdo, string $code, string $player): void
+{
+    $pdo->prepare('DELETE FROM push_subs WHERE code = ? AND player = ?')->execute([$code, $player]);
+}
+
+/** Push-Adressen gelöschter Räume entfernen. */
+function rps_db_push_orphans(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM push_subs WHERE code NOT IN (SELECT code FROM rooms)');
 }
 
 /**
@@ -156,6 +206,7 @@ function rps_db_cleanup(PDO $pdo, int $now): int
     $st->execute([$now]);
     $deleted = $st->rowCount();
     if ($deleted > 0) {
+        rps_db_push_orphans($pdo);
         rps_db_incremental_vacuum($pdo);
     }
     return $deleted;
@@ -168,7 +219,11 @@ function rps_db_evict_idle_lobbies(PDO $pdo, int $now, int $count): int
         SELECT code FROM rooms WHERE status = 'lobby' AND updated < ? ORDER BY updated LIMIT ?
     )");
     $st->execute([$now - RPS_LOBBY_EVICT_AGE, $count]);
-    return $st->rowCount();
+    $evicted = $st->rowCount();
+    if ($evicted > 0) {
+        rps_db_push_orphans($pdo);
+    }
+    return $evicted;
 }
 
 function rps_db_incremental_vacuum(PDO $pdo): void

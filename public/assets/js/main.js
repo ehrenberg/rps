@@ -102,8 +102,23 @@ function startServices() {
     watcher = w.createWatcher({ store: rooms, onEvent: onRoomEvent });
     watcher.setActive(activeRoom);
     watcher.start();
+    if (notifier.isEnabled()) pushHandle.all();
   }, () => { servicesLoading = false; });
 }
+// Web-Push: erst laden, wenn er gebraucht wird; meldet die Push-Adresse je Raum beim Server an.
+let pushLoading = null;
+function loadPush() {
+  pushLoading ??= Promise.all([import('./push.js'), import('./notify.js')])
+    .then(([p, n]) => { const nt = n.createNotifier(); return p.createPush({ isWanted: () => nt.isEnabled() }); });
+  return pushLoading;
+}
+/** Für Screens: Push für einen Raum, alle Räume oder abmelden. Fehler sind still. */
+const pushHandle = Object.freeze({
+  room: (code, token) => loadPush().then((p) => p.register([{ code, token }]), () => false),
+  all: () => loadPush().then((p) => p.register(rooms.list()), () => false),
+  off: () => loadPush().then((p) => p.unregister(rooms.list()), () => {}),
+});
+
 /** Für Screens: Wächter sofort abfragen lassen (falls schon geladen). */
 const watcherHandle = Object.freeze({ poke: () => watcher?.poke() });
 
@@ -201,7 +216,7 @@ function render() {
 function show(route, screen) {
   current?.dispose?.();
   fx.clear?.();
-  const next = screen.render({ settings, prefs, announce, navigate, params: route.params, rooms, watcher: watcherHandle, installer, onHiddenEvent: onHiddenRoomEvent });
+  const next = screen.render({ settings, prefs, announce, navigate, params: route.params, rooms, watcher: watcherHandle, installer, onHiddenEvent: onHiddenRoomEvent, push: pushHandle });
   current = next;
   document.title = route.name === 'home' ? APP_TITLE : `${screen.title} – ${APP_TITLE}`;
   root.dataset.route = route.name;

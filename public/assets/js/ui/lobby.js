@@ -35,7 +35,7 @@ function awayNote(isDuel) {
  * Angebot für System-Benachrichtigungen (Erlaubnis nur per Klick anfragen).
  * Duell: einmalig. Turnier: in jeder Lobby, solange nicht erlaubt (der Start kann dauern).
  */
-function notifyOffer(notifier, isDuel, code) {
+function notifyOffer(notifier, isDuel, code, onEnabled) {
   if (!notifier) return null;
   if (!(isDuel ? notifier.shouldOfferHint() : notifier.shouldOfferForRoom(code))) return null;
   const box = h('section', { class: 'notify-offer glass', 'aria-labelledby': 'notify-offer-title' });
@@ -49,8 +49,9 @@ function notifyOffer(notifier, isDuel, code) {
     onclick: async () => {
       yes.disabled = true;
       const result = await notifier.enable();
+      if (result === 'granted') onEnabled?.();
       done(result === 'granted'
-        ? 'Alles klar – du bekommst eine Benachrichtigung, auch wenn der Tab im Hintergrund ist.'
+        ? 'Alles klar – du bekommst eine Benachrichtigung, auch wenn die App zu ist.'
         : 'Benachrichtigungen sind im Browser blockiert. Du siehst Neuigkeiten trotzdem hier in der App.');
     },
   }, icon('bell'), 'Ja, benachrichtigen');
@@ -64,7 +65,7 @@ function notifyOffer(notifier, isDuel, code) {
   }, 'Nein, danke');
   box.append(
     h('h2', { class: 'notify-offer__title', id: 'notify-offer-title' }, `Soll ich dich benachrichtigen, wenn ${isDuel ? 'jemand beitritt' : 'das Turnier startet'}?`),
-    h('p', { class: 'muted' }, 'Klappt auch, wenn der Tab im Hintergrund ist. Dein Browser fragt einmal nach.'),
+    h('p', { class: 'muted' }, 'Klappt auch, wenn die App zu ist. Dein Browser fragt einmal nach.'),
     h('div', { class: 'notify-offer__actions' }, yes, no));
   return box;
 }
@@ -75,7 +76,7 @@ function notifyOffer(notifier, isDuel, code) {
  *   onChat/onReact: nur im Turnier (Lobby-Chat mit Emoji-Reaktionen)
  * @returns {{ el, focus, update(state), dispose }}
  */
-export function lobbyView({ state: initial, me, code, onStart, onLeave, announce = null, notifier = createNotifier(), onChat = null, onReact = null }) {
+export function lobbyView({ state: initial, me, code, onStart, onLeave, announce = null, notifier = createNotifier(), onChat = null, onReact = null, onNotifyEnabled = null }) {
   const isDuel = initial.type === 'duel';
   const { el, body, heading } = screenLayout({
     id: 'lobby',
@@ -92,7 +93,7 @@ export function lobbyView({ state: initial, me, code, onStart, onLeave, announce
   const listPanel = h('section', { class: 'panel glass' }, h('h2', { class: 'panel__title' }, 'Spieler'), list);
   const leave = h('button', { type: 'button', class: 'btn btn--ghost', onclick: onLeave }, icon('door', { size: 18 }), 'Raum verlassen');
   const chat = !isDuel && onChat ? lobbyChat({ me, onSend: onChat, onReact: onReact ?? (() => {}) }) : null;
-  body.append(...[status, awayNote(isDuel), notifyOffer(notifier, isDuel, code), chat?.el, share, isDuel ? null : listPanel, h('div', { class: 'lobby__footer' }, leave)].filter(Boolean));
+  body.append(...[status, awayNote(isDuel), notifyOffer(notifier, isDuel, code, onNotifyEnabled), chat?.el, share, isDuel ? null : listPanel, h('div', { class: 'lobby__footer' }, leave)].filter(Boolean));
   let lastState = initial;
   // „Turnier starten“ nur einmal anfragen, bis die Antwort da ist
   const start = singleFlight(() => onStart(), { onChange: () => update(lastState) });
