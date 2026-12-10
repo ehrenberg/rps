@@ -1,5 +1,6 @@
 // Service Worker – bewusst ohne fetch-Handler und ohne Cache: kein Offline-Modus, keine veralteten Assets.
-// Aufgaben: Klick auf eine System-Benachrichtigung (registration.showNotification aus notify.js) öffnet die App.
+// Aufgaben: Web-Push empfangen und anzeigen (vom eigenen Server, verschlüsselt über den Push-Dienst des
+// Browsers); Klick auf eine System-Benachrichtigung (Push oder notify.js) öffnet die App.
 // Erwartet optional notification.data.url (relativ zum Scope, z. B. './#k7f3qa').
 'use strict';
 
@@ -29,5 +30,26 @@ self.addEventListener('notificationclick', (event) => {
       return;
     }
     await self.clients.openWindow(url);
+  })());
+});
+
+const ROOM_CODE_RE = /^[23456789abcdefghjkmnpqrstuvwxyz]{6}$/;
+const text = (v, max, fallback) => (typeof v === 'string' && v !== '' ? v.slice(0, max) : fallback);
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data?.json() ?? {}; } catch { /* leere/ungültige Nachricht → Standardtext */ }
+  const code = typeof data.code === 'string' && ROOM_CODE_RE.test(data.code) ? data.code : null;
+  event.waitUntil((async () => {
+    // App ist offen und im Blick → sie zeigt es selbst, keine doppelte Meldung
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+    await self.registration.showNotification(text(data.title, 80, 'Schere Stein Papier'), {
+      body: text(data.body, 200, 'Es gibt Neuigkeiten in deinem Spiel.'),
+      tag: code ? `rps-${code}` : 'rps',
+      icon: 'assets/img/icon-192.png',
+      lang: 'de',
+      data: { url: code ? `./#${code}` : './' },
+    });
   })());
 });

@@ -55,7 +55,7 @@ danach den fehlerhaften Commit auf `main` reverten.
 
 - Subdomain `rps.bastianswelt.de` im Netcup-CCP (Webhosting Control Panel / Plesk) anlegen,
   Dokumentenstamm auf einen eigenen Ordner zeigen lassen, z. B. `/rps/public`.
-- PHP 8.1 oder neuer auswählen; Erweiterungen `pdo_sqlite` und `json` (Standard bei Netcup).
+- PHP 8.1 oder neuer auswählen; Erweiterungen `pdo_sqlite`, `json` und für Web-Push `openssl` (empfohlen `curl` für parallelen Versand; ohne curl geht es nacheinander über Streams). Ausgehende HTTPS-Verbindungen zu den Push-Diensten müssen erlaubt sein (bei Netcup üblicherweise offen – nach dem ersten Deploy einmal mit einem echten Turnier prüfen).
 - SSL-Zertifikat (Let's Encrypt) für die Subdomain aktivieren und HTTPS erzwingen.
   HTTPS ist Pflicht, weil `crypto.subtle` nur in sicheren Kontexten verfügbar ist (Fallback existiert trotzdem).
 - **Datenordner außerhalb des Webroots** anlegen (empfohlen), z. B. `/rps/data` neben `/rps/public`,

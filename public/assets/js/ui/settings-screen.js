@@ -20,18 +20,19 @@ function notifyHint(notifier) {
   const p = notifier?.permission() ?? 'unsupported';
   if (p === 'unsupported') return 'Dein Browser unterstützt keine Benachrichtigungen – Hinweise kommen dann nur in der App.';
   if (p === 'denied') return 'Im Browser blockiert. Erlaube Benachrichtigungen in den Website-Einstellungen, dann klappt es.';
-  return 'Systemmeldung, wenn jemand deinem Spiel beitritt oder dein Match beginnt – auch im Hintergrund-Tab.';
+  return 'Systemmeldung, wenn jemand deinem Spiel beitritt oder dein Match beginnt – auch wenn die App zu ist.';
 }
 
 /** Schalter für System-Benachrichtigungen; fragt den Browser nur beim Einschalten (Klick). */
-function notifyRow(notifier) {
+function notifyRow(notifier, push) {
   const hint = h('span', { class: 'setting__hint' }, notifyHint(notifier));
   const toggle = toggleButton({
     label: NOTIFY_LABEL, pressed: Boolean(notifier?.isEnabled()), iconOn: 'bell', className: 'toggle--switch',
     onChange: async (on) => {
       if (!notifier) return;
-      if (!on) { notifier.disable(); return; }
+      if (!on) { notifier.disable(); push?.off(); return; }
       const result = await notifier.enable();
+      if (result === 'granted') push?.all();
       if (result !== 'granted') {
         toggle.set(false);
         showToast(result === 'denied' ? 'Benachrichtigungen sind im Browser blockiert.' : 'Benachrichtigungen sind hier nicht möglich.', { kind: 'error' });
@@ -45,7 +46,7 @@ function notifyRow(notifier) {
     toggle.el);
 }
 
-export function render({ settings, prefs, notifier = createNotifier(), installer = null }) {
+export function render({ settings, prefs, notifier = createNotifier(), installer = null, push = null }) {
   const { el, body } = screenLayout({ id: 'settings', title: 'Einstellungen' });
   const sound = toggleButton({ label: 'Ton', pressed: audio.isEnabled(), iconOn: 'soundOn', iconOff: 'soundOff', className: 'toggle--switch', onChange: (on) => prefs.setSound(on) });
   const fxToggle = toggleButton({ label: 'Effekte reduzieren', pressed: settings.getReducedFx(), iconOn: 'calm', className: 'toggle--switch', onChange: (on) => prefs.setReducedFx(on) });
@@ -59,7 +60,7 @@ export function render({ settings, prefs, notifier = createNotifier(), installer
     h('div', { class: 'panel glass settings-list' },
       row('Ton', 'Synthetische Sounds bei Countdown, Treffern und Sieg.', sound.el),
       row('Effekte reduzieren', 'Keine Partikel, kein Wackeln – das Spiel bleibt gleich.', fxToggle.el),
-      notifyRow(notifier),
+      notifyRow(notifier, push),
       install.el),
     h('p', { class: 'muted settings__privacy' }, 'Keine Cookies, keine Tracker: Name, Einstellungen und Statistik bleiben nur in diesem Browser.'));
   return { el, dispose: () => { unsubscribe(); install.dispose(); } };

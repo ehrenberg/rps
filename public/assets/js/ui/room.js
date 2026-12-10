@@ -25,8 +25,9 @@ export const title = 'Online-Raum';
  * @param {{ params, settings, announce, navigate, onHiddenEvent?:(ev:{code,kind,key,text,title})=>void }} o
  *   onHiddenEvent: Ereignis im gerade offenen Raum, während der Tab im Hintergrund ist
  *   (z. B. Turnierstart in der Lobby) → Ton, Tab-Titel, System-Benachrichtigung.
+ *   push: Web-Push-Anmeldung je Raum (main.js), damit Meldungen auch bei eingefrorener Seite ankommen.
  */
-export function render({ params, settings, announce, navigate, onHiddenEvent = null }) {
+export function render({ params, settings, announce, navigate, onHiddenEvent = null, push = null }) {
   const { code } = params;
   const session = createRoomSession();
   const root = h('div', { class: 'room' });
@@ -130,6 +131,7 @@ export function render({ params, settings, announce, navigate, onHiddenEvent = n
     const v = lobbyView({
       state, me: creds.me, code, onStart: () => act('start'), onLeave: leaveRoom, announce,
       onChat: sendChat, onReact: (emoji) => act('react', { emoji }),
+      onNotifyEnabled: () => { if (creds) push?.room(code, creds.token); },
     });
     show({ kind: 'lobby', ...v });
   }
@@ -218,6 +220,7 @@ export function render({ params, settings, announce, navigate, onHiddenEvent = n
     poller = createPoller({
       code, token: creds.token,
       onState: (state) => {
+        if (!lastState) push?.room(code, creds.token); // einmal je Verbindung; ohne Erlaubnis passiert nichts
         lastState = state;
         remember(state);
         route(state);

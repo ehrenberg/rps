@@ -164,6 +164,19 @@ einem offenen Fenster `{ type: 'rps.open', url }` (→ `navigate(hash)`) bzw. ö
 `registration.showNotification()` nutzt, holt die Registrierung per `navigator.serviceWorker.getRegistration()`.
 UI: `ui/install-card.js` (Karte Startseite, Zeile Einstellungen, iOS-Anleitung „Teilen → Zum Home-Bildschirm“).
 
+### `push.js` – Web-Push
+```js
+createPush({ nav?, apiFn?, isWanted:()=>boolean, timers? }) → {
+  supported,
+  register([{code, token}]) → Promise<bool>   // pushManager.subscribe (VAPID von `vapid`), dann `push` je Raum
+  unregister([{code, token}])                 // beim Push-Dienst abmelden + `push` mit sub: null
+}
+```
+Nur wenn `notifier.isEnabled()`. `main.js` lädt es lazy und gibt Screens `push = { room(code, token), all(), off() }`:
+Raum verbinden → `room`, Lobby „Ja, benachrichtigen“ → `room`, Einstellungen an/aus → `all`/`off`, Start der
+Dienste → `all`. `sw.js` zeigt die Meldung (`{title, body, code}`, Tag `rps-<code>`, `data.url`), außer ein
+Fenster der App ist sichtbar und fokussiert.
+
 ### `notify.js` – Benachrichtigungen außerhalb der Seite
 ```js
 createNotifier({ NotificationImpl?, storage?, sessionStore?, getRegistration?, isHidden?, focus?, onOpen(code) }) → {

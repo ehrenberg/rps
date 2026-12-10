@@ -25,7 +25,7 @@ rps/
 │   ├── api.php                 einziger Server-Einstiegspunkt
 │   ├── .htaccess               Sicherheitsheader, Zugriffsschutz
 │   ├── manifest.webmanifest    PWA-Manifest (Name, Farben, Icons)
-│   ├── sw.js                   Service Worker ohne Cache: nur Klick auf Benachrichtigung
+│   ├── sw.js                   Service Worker ohne Cache: Web-Push anzeigen, Klick auf Benachrichtigung
 │   ├── assets/
 │   │   ├── css/app.css         Design-Tokens, Layout, Screens
 │   │   ├── css/fx.css          Hände, Effekt-Keyframes, Emoji-Float
@@ -45,6 +45,7 @@ rps/
 │   │       ├── rooms.js        offene Räume „Meine Spiele“ (localStorage rps.rooms.v1), Raum-Session
 │   │       ├── watcher.js      Hintergrund-Wächter: watch-Sammelabfrage, Ereignisse erkennen
 │   │       ├── notify.js       System-Benachrichtigung (Notification API) + blinkender Tab-Titel
+│   │       ├── push.js         Web-Push: beim Push-Dienst anmelden, Adresse je Raum an den Server
 │   │       ├── install.js      App installieren (beforeinstallprompt, iOS, App-Modus), SW registrieren
 │   │       ├── bracket.js      Turnierbaum-Layout und Match-Status (DOM-frei)
 │   │       ├── crypto.js       SHA-256 (crypto.subtle + Fallback), Nonce
@@ -213,6 +214,8 @@ Fehler: HTTP-Status + `{"error":"text"}` (deutscher Text, direkt anzeigbar).
 | `chat` | `code, token, text` | Nur Turnier (Lobby, laufend, beendet; Duell → `409`): Nachricht, 1–200 Zeichen, bereinigt wie Namen (Leerraum/Unsichtbares). Max. 1 pro 2 s pro Spieler; die letzten 50 bleiben, bis der Raum gelöscht wird → `{ok, version}` |
 | `claim` | `code, token` | Sieg im eigenen Match beanspruchen, wenn Gegner > 45 s nicht gesehen; im Turnier zusätzlich frühestens 24 h nach Matchbeginn (`readyAt`) → `{ok, version}` |
 | `leave` | `code, token` | Raum verlassen (laufendes Match verloren; Host-Rolle wandert weiter) → `{ok, version}` |
+| `vapid` | – | Öffentlicher VAPID-Schlüssel (wird beim ersten Aufruf erzeugt, liegt in der Tabelle `meta`) → `{key}` (base64url) |
+| `push` | `code, token, sub` | Web-Push-Adresse dieses Platzes speichern (`sub = {endpoint, keys:{p256dh, auth}}`, nur bekannte Push-Dienste per https) oder löschen (`sub: null`) → `{ok}`. Nach jeder inhaltlichen Änderung eines Raums verschickt der Server – erst nach der Antwort – je angemeldetem Spieler (außer dem Handelnden) höchstens eine Meldung: Gegner da, Turnier startet / dein Match beginnt, Revanche, Turnier vorbei. 404/410 vom Push-Dienst → Adresse gelöscht. |
 
 Statuscodes: `400` ungültige Eingabe, `403` Token unbekannt / nicht Host, `404` Raum fehlt,
 `405` nicht POST, `409` passt gerade nicht zum Spielstand, `413` Body zu groß, `429` zu schnell,

@@ -21,7 +21,29 @@ function rps_respond(int $status, array $body): void
         $json = '{"error":"Interner Fehler. Bitte versuche es gleich noch einmal."}';
     }
     http_response_code($status);
+    $push = function_exists('rps_push_take') ? rps_push_take() : [];
+    if ($push === []) {
+        echo $json;
+        exit;
+    }
+    // Erst antworten, dann Web-Push verschicken (der Spieler wartet nicht auf die Push-Dienste).
+    header('Content-Length: ' . strlen($json));
+    header('Connection: close');
     echo $json;
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    } else {
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
+    }
+    ignore_user_abort(true);
+    try {
+        rps_push_send_all(rps_db_open(), $push, time());
+    } catch (Throwable $e) {
+        error_log(sprintf('rps push: %s', get_class($e)));
+    }
     exit;
 }
 
