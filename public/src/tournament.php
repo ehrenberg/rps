@@ -60,7 +60,6 @@ function rps_tournament_start(array $room, string $id): array
     }
     $room = rps_tournament_build($room, rps_shuffle($ids));
     $room['status'] = 'running';
-    $room['chat'] = [];   // Lobby-Chat ist nur fürs Warten da – beim Start weg (Datensparsamkeit)
     return rps_tournament_settle($room);
 }
 

@@ -9,6 +9,25 @@ export function roundTitle(index, total) {
   return TITLES_FROM_END[total - index - 1] ?? `Runde ${index + 1}`;
 }
 
+/** Anzeigename einer Runde: eine erste Runde mit Freilosen heißt „Vorrunde“ (nicht etwa „Viertelfinale“ mit 1 Spiel). */
+export function roundName(state, index) {
+  const bracket = state.bracket ?? [];
+  if (index === 0 && bracket.length > 1 && bracket[0].some((id) => state.matches?.[id]?.end === 'bye')) return 'Vorrunde';
+  return roundTitle(index, bracket.length);
+}
+
+/** Wie ein Match ohne normales Ergebnis endete (für die Anzeige im Baum), sonst null. */
+export function endNote(m, nameOf) {
+  if (!m || m.winner === null || m.winner === undefined) return m?.end === 'leave' ? 'Beide haben verlassen' : null;
+  const loser = nameOf(m.p?.[1 - m.winner]) ?? 'Gegner';
+  switch (m.end) {
+    case 'forfeit': return `${loser} hat nicht rechtzeitig aufgedeckt`;
+    case 'claim': return `${loser} war zu lange weg`;
+    case 'leave': return `${loser} hat das Turnier verlassen`;
+    default: return null;
+  }
+}
+
 export function matchStatus(m) {
   if (!m) return MATCH_STATUS.PENDING;
   if (m.end === 'bye') return MATCH_STATUS.BYE;
@@ -19,19 +38,27 @@ export function matchStatus(m) {
 }
 
 /**
- * @returns {{ rounds: Array<{ index, title, matches: Array<{ id, label, status, mine,
+ * Freilos-Matches erscheinen nicht als Spiel, sondern als Liste `byes` (kampflos weiter); nur echte Spiele
+ * werden durchnummeriert.
+ * @returns {{ rounds: Array<{ index, title, byes: Array<{ id, name, me }>, matches: Array<{ id, label, status, mine, note,
  *   slots: Array<{ id, name, score, won, me, left, placeholder }> }> }>, champion: {id,name}|null }}
  */
 export function buildBracket(state, me) {
   const bracket = state.bracket ?? [];
   const players = new Map((state.players ?? []).map((p) => [p.id, p]));
+  const isBye = (id) => state.matches?.[id]?.end === 'bye';
+  const nameOf = (pid) => (pid ? players.get(pid)?.name ?? null : null);
   const labels = new Map();
-  bracket.flat().forEach((id, i) => labels.set(id, `Spiel ${i + 1}`));
+  bracket.flat().filter((id) => !isBye(id)).forEach((id, i) => labels.set(id, `Spiel ${i + 1}`));
 
   const rounds = bracket.map((ids, index) => ({
     index,
-    title: roundTitle(index, bracket.length),
-    matches: ids.map((id) => {
+    title: roundName(state, index),
+    byes: ids.filter(isBye).map((id) => {
+      const pid = state.matches[id].p?.[state.matches[id].winner ?? 0] ?? null;
+      return { id: pid, name: nameOf(pid) ?? '?', me: Boolean(pid) && pid === me };
+    }).filter((b) => b.id),
+    matches: ids.filter((id) => !isBye(id)).map((id) => {
       const m = state.matches?.[id] ?? { p: [null, null], score: [0, 0], winner: null, end: null };
       const status = matchStatus(m);
       return {
@@ -39,6 +66,7 @@ export function buildBracket(state, me) {
         label: labels.get(id),
         status,
         mine: Boolean(me) && (m.p ?? []).includes(me),
+        note: endNote(m, nameOf),
         slots: [0, 1].map((i) => {
           const pid = m.p?.[i] ?? null;
           const player = pid ? players.get(pid) : null;

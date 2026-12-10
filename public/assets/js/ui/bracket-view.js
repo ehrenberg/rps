@@ -2,7 +2,7 @@
 import { h, replaceChildren } from './dom.js';
 import { icon } from './icons.js';
 import { screenLayout } from './components.js';
-import { reactionBar } from './reaction-bar.js';
+import { lobbyChat } from './lobby-chat.js';
 import { buildBracket, tournamentRole, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../bracket.js';
 import { VARIANT_NAMES } from '../rules.js';
 import { singleFlight } from '../throttle.js';
@@ -38,17 +38,26 @@ function slotText(s) {
 }
 
 function matchEl(m) {
-  return h('li', { class: ['bmatch', `bmatch--${m.status}`, m.mine && 'bmatch--mine'], 'aria-label': `${m.label}: ${m.slots.map(slotText).join(' gegen ')}, ${STATUS_TEXT[m.status]}${m.mine ? ', dein Match' : ''}` },
+  return h('li', { class: ['bmatch', `bmatch--${m.status}`, m.mine && 'bmatch--mine'], 'aria-label': `${m.label}: ${m.slots.map(slotText).join(' gegen ')}, ${STATUS_TEXT[m.status]}${m.note ? `, ${m.note}` : ''}${m.mine ? ', dein Match' : ''}` },
     h('div', { class: 'bmatch__head' }, h('span', {}, m.label), h('span', { class: `bmatch__badge bmatch__badge--${m.status}` }, STATUS_TEXT[m.status])),
-    h('ol', { class: 'bmatch__slots' }, m.slots.map(slotEl)));
+    h('ol', { class: 'bmatch__slots' }, m.slots.map(slotEl)),
+    m.note ? h('p', { class: 'bmatch__note' }, m.note) : null);
+}
+
+/** Freilose einer Runde: wer kampflos weiter ist (statt leerer „Spiele“ gegen niemanden). */
+function byesEl(byes) {
+  if (!byes.length) return null;
+  return h('li', { class: 'bbyes' },
+    h('span', { class: 'bbyes__title' }, 'Freilos – kampflos weiter'),
+    h('span', { class: 'bbyes__names' }, byes.map((b) => (b.me ? `${b.name} (du)` : b.name)).join(', ')));
 }
 
 /**
- * @param {{ state, me, onReact:(emoji)=>void, onRestart:()=>Promise|void, onPlay:()=>void, onLeave:()=>void,
+ * @param {{ state, me, onReact:(emoji)=>void, onChat?:(text:string)=>Promise<boolean>, onRestart:()=>Promise|void, onPlay:()=>void, onLeave:()=>void,
  *           announce?:(text:string)=>void, celebration?:{ done(key:string):boolean, mark(key:string):void } }} o
  *   celebration: merkt sich (pro Raum, über Reloads hinweg) die schon gefeierten Turniere
  */
-export function bracketView({ state: initial, me, onReact, onRestart, onPlay, onLeave, announce = null, celebration = memoryCelebration() }) {
+export function bracketView({ state: initial, me, onReact, onChat = null, onRestart, onPlay, onLeave, announce = null, celebration = memoryCelebration() }) {
   const { el, body, heading } = screenLayout({
     id: 'bracket', title: 'Turnier',
     subtitle: `${VARIANT_NAMES[initial.variant]} · Best of ${initial.bestOf}`,
@@ -56,11 +65,13 @@ export function bracketView({ state: initial, me, onReact, onRestart, onPlay, on
   // Kein role=status: der Inhalt wird bei jeder Zustandsversion neu gebaut; Änderungen der Rolle werden einzeln angesagt.
   const role = h('div', { class: 'bracket__role glass' });
   let lastRole = tournamentRole(initial, me);
-  const tree = h('div', { class: 'bracket', role: 'region', tabindex: '0', 'aria-label': 'Turnierbaum (seitlich scrollbar)' });
-  const reactions = reactionBar({ onReact }).el;
+  const tree = h('div', { class: 'bracket', role: 'region', tabindex: '0', 'aria-label': 'Turnierbaum' });
+  const help = h('p', { class: 'bracket__help muted' },
+    `Wer sein Spiel gewinnt (✓), kommt in die nächste Runde. Ein Spiel gewinnt, wer zuerst ${Math.ceil(initial.bestOf / 2)} Runden holt.`);
+  const chat = lobbyChat({ me, onSend: onChat ?? (async () => false), onReact, withInput: Boolean(onChat) });
   const champion = h('div', { class: 'champion', hidden: true });
   const leave = h('button', { type: 'button', class: 'btn btn--ghost', onclick: onLeave }, icon('door', { size: 18 }), 'Turnier verlassen');
-  body.append(champion, role, tree, reactions, h('div', { class: 'lobby__footer' }, leave));
+  body.append(champion, role, tree, help, chat.el, h('div', { class: 'lobby__footer' }, leave));
   let scrolledTo; // undefined = noch nie gerendert
   let lastState = initial;
   // „Neues Turnier“ nur einmal anfragen, bis die Antwort da ist
@@ -79,7 +90,8 @@ export function bracketView({ state: initial, me, onReact, onRestart, onPlay, on
       r === 'playing' ? h('button', { type: 'button', class: 'btn btn--primary', onclick: onPlay }, icon('duel', { size: 18 }), 'Zu deinem Match') : null);
     replaceChildren(tree, b.rounds.map((round) => h('section', { class: ['bround', round.index + 1 === state.round && state.status === 'running' && 'bround--current'] },
       h('h2', { class: 'bround__title' }, round.title),
-      h('ol', { class: 'bround__matches' }, round.matches.map(matchEl)))));
+      h('ol', { class: 'bround__matches' }, round.matches.map(matchEl), byesEl(round.byes)))));
+    chat.update(state);
     // Nur beim ersten Rendern bzw. wenn sich mein Match ändert – nicht bei jeder Version
     const liveId = myLiveMatchId(b);
     if (shouldScrollToMatch(scrolledTo, liveId)) {

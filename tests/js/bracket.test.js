@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBracket, roundTitle, matchStatus, tournamentRole, MATCH_STATUS, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../../public/assets/js/bracket.js';
+import { buildBracket, roundTitle, roundName, endNote, matchStatus, tournamentRole, MATCH_STATUS, tournamentKey, myLiveMatchId, shouldScrollToMatch } from '../../public/assets/js/bracket.js';
 
 const P = (id, name, extra = {}) => ({ id, name, online: true, spectator: false, left: false, ...extra });
 const M = (id, p, extra = {}) => ({ id, p, score: [0, 0], target: 2, cur: {}, history: [], winner: null, end: null, from: null, ...extra });
@@ -41,29 +41,48 @@ test('matchStatus: Freilos, fertig, läuft, offen', () => {
   assert.equal(matchStatus(M('x', ['a', 'b'], { end: 'leave', winner: null })), MATCH_STATUS.DONE);
 });
 
-test('buildBracket: Runden, Titel, Slots, Platzhalter, eigenes Match', () => {
+test('buildBracket: Runden, Titel, Slots, Platzhalter, eigenes Match, Freilose als Liste', () => {
   const b = buildBracket(fiveState(), 'c');
-  assert.deepEqual(b.rounds.map((r) => r.title), ['Viertelfinale', 'Halbfinale', 'Finale']);
-  assert.deepEqual(b.rounds.map((r) => r.matches.length), [3, 2, 1]);
-  const [m1, m2, m3] = b.rounds[0].matches;
+  assert.deepEqual(b.rounds.map((r) => r.title), ['Vorrunde', 'Halbfinale', 'Finale']);
+  assert.deepEqual(b.rounds.map((r) => r.matches.length), [2, 2, 1], 'Freilos-Match ist kein Spiel');
+  assert.deepEqual(b.rounds[0].byes, [{ id: 'e', name: 'Eli', me: false }]);
+  assert.deepEqual(buildBracket(fiveState(), 'e').rounds[0].byes[0].me, true);
+  const [m1, m2] = b.rounds[0].matches;
   assert.equal(m1.label, 'Spiel 1');
   assert.deepEqual(m1.slots.map((s) => [s.name, s.score, s.won]), [['Anna', 2, true], ['Ben', 1, false]]);
+  assert.equal(m1.note, null, 'normales Ergebnis ohne Hinweis');
   assert.equal(m2.mine, true);
   assert.equal(m2.slots[0].me, true);
-  assert.equal(m3.slots[1].placeholder, 'Freilos');
-  assert.equal(m3.slots[0].score, null, 'Freilos ohne Punkte');
   const m4 = b.rounds[1].matches[0];
+  assert.equal(m4.label, 'Spiel 3', 'nur echte Spiele werden gezählt');
   assert.equal(m4.slots[0].name, 'Anna');
   assert.equal(m4.slots[1].placeholder, 'Sieger Spiel 2');
-  assert.equal(b.rounds[2].matches[0].slots[1].placeholder, 'Sieger Spiel 5');
+  assert.equal(b.rounds[2].matches[0].slots[1].placeholder, 'Sieger Spiel 4');
   assert.equal(b.champion, null);
+});
+
+test('roundName: erste Runde mit Freilos heißt Vorrunde, sonst wie roundTitle', () => {
+  const s = fiveState();
+  assert.equal(roundName(s, 0), 'Vorrunde');
+  assert.equal(roundName(s, 1), 'Halbfinale');
+  const noBye = { ...s, matches: { ...s.matches, m3: M('m3', ['e', 'a']) } };
+  assert.equal(roundName(noBye, 0), 'Viertelfinale');
+});
+
+test('endNote: erklärt Siege ohne normales Ergebnis', () => {
+  const nameOf = (id) => ({ a: 'Anna', b: 'Ben' })[id] ?? null;
+  assert.equal(endNote(M('x', ['a', 'b'], { winner: 1, end: 'forfeit' }), nameOf), 'Anna hat nicht rechtzeitig aufgedeckt');
+  assert.equal(endNote(M('x', ['a', 'b'], { winner: 0, end: 'claim' }), nameOf), 'Ben war zu lange weg');
+  assert.equal(endNote(M('x', ['a', 'b'], { winner: 0, end: 'leave' }), nameOf), 'Ben hat das Turnier verlassen');
+  assert.equal(endNote(M('x', ['a', 'b'], { winner: 0, end: 'score' }), nameOf), null);
+  assert.equal(endNote(M('x', ['a', 'b']), nameOf), null);
 });
 
 test('buildBracket: Champion, gegangene Spieler, leerer Baum', () => {
   const s = fiveState({ champion: 'e', players: [...fiveState().players.slice(0, 4), P('e', 'Eli', { left: true })] });
   const b = buildBracket(s, null);
   assert.deepEqual(b.champion, { id: 'e', name: 'Eli' });
-  assert.equal(b.rounds[0].matches[2].slots[0].left, true);
+  assert.equal(b.rounds[1].matches[1].slots[0].left, true);
   assert.deepEqual(buildBracket({ players: [], matches: {} }, 'a'), { rounds: [], champion: null });
 });
 

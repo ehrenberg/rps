@@ -304,14 +304,14 @@ function rps_room_react(array $room, string $id, string $emoji, int $now): array
 }
 
 /**
- * Chat-Nachricht in der Turnier-Lobby (vor dem Start). Der Name wird mitgespeichert, weil
- * Spieler, die die Lobby verlassen, aus dem Raum entfernt werden. Beim Start wird der Chat gelöscht.
+ * Chat-Nachricht im Turnier (Lobby, Turnierbaum, nach dem Ende). Der Name wird mitgespeichert, weil
+ * Spieler, die die Lobby verlassen, aus dem Raum entfernt werden. Der Chat verschwindet mit dem Raum.
  */
 function rps_room_chat(array $room, string $id, string $text, int $now): array
 {
     rps_room_require_active($room, $id);
-    if ($room['type'] !== 'tournament' || $room['status'] !== 'lobby') {
-        throw new RpsError('Der Chat ist nur in der Turnier-Lobby offen.', 409);
+    if ($room['type'] !== 'tournament') {
+        throw new RpsError('Chatten kann man nur im Turnier.', 409);
     }
     $last = $room['players'][$id]['lastChat'] ?? null;
     if ($last !== null && $now - $last < RPS_CHAT_INTERVAL) {

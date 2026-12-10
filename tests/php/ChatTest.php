@@ -1,5 +1,5 @@
 <?php
-// Lobby-Chat im Turnier: Bereinigung, Grenzen, nur vor dem Start, Löschen beim Start, API.
+// Turnier-Chat: Bereinigung, Grenzen, nur im Turnier (Lobby und laufend), API.
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
@@ -31,16 +31,17 @@ function test_chat_rate_limit_and_cap(): void
     assert_same(3 + RPS_CHAT_KEEP + 5, end($room['chat'])['id']);
 }
 
-function test_chat_only_in_tournament_lobby_and_cleared_on_start(): void
+function test_chat_only_in_tournament_and_kept_after_start(): void
 {
     [$duel, [$d]] = t_room('duel', 2);
-    assert_rps_error(static fn() => rps_room_chat($duel, $d, 'Hi', T0), 409, 'Turnier-Lobby');
+    assert_rps_error(static fn() => rps_room_chat($duel, $d, 'Hi', T0), 409, 'Turnier');
 
     [$room, [$a, $b]] = t_room('tournament', 3);
     $room = rps_room_chat($room, $b, 'Hi', T0);
     $room = rps_tournament_start($room, $a);
-    assert_same([], $room['chat']);
-    assert_rps_error(static fn() => rps_room_chat($room, $a, 'Hi', T0 + 10), 409, 'Turnier-Lobby');
+    assert_same('running', $room['status']);
+    $room = rps_room_chat($room, $a, 'Viel Glück!', T0 + 10);
+    assert_same(['Hi', 'Viel Glück!'], array_column($room['chat'], 'text'));
 }
 
 function test_chat_name_survives_leaving_lobby(): void
