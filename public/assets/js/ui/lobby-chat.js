@@ -1,4 +1,4 @@
-// Lobby-Chat im Turnier: Nachrichtenliste (role=log), Eingabe, Emoji-Reaktionen.
+// Turnier-Chat (Lobby und Turnierbaum): Nachrichtenliste (role=log), Eingabe, Emoji-Reaktionen.
 // Nachrichten werden nur ergänzt/entfernt (nicht neu gebaut): Scrollposition und Vorlesen bleiben ruhig.
 import { h, replaceChildren } from './dom.js';
 import { icon } from './icons.js';
@@ -9,10 +9,10 @@ import { CHAT_COOLDOWN_MS, limitChat, prepareChat, chatTime } from '../chat.js';
 const STICK_PX = 24; // so nah am Ende → neue Nachrichten scrollen mit
 
 /**
- * @param {{ me:string, onSend:(text:string)=>Promise<boolean>, onReact:(emoji:string)=>void }} o
+ * @param {{ me:string, onSend:(text:string)=>Promise<boolean>, onReact:(emoji:string)=>void, withInput?:boolean }} o
  * @returns {{ el:HTMLElement, update(state):void }}
  */
-export function lobbyChat({ me, onSend, onReact }) {
+export function lobbyChat({ me, onSend, onReact, withInput = true }) {
   const log = h('ol', { class: 'chat__log', role: 'log', 'aria-live': 'polite', 'aria-label': 'Chatnachrichten', tabindex: '0' });
   const empty = h('p', { class: 'chat__empty muted' }, 'Noch ist es still – sag Hallo! 👋');
   const input = h('input', {
@@ -49,8 +49,8 @@ export function lobbyChat({ me, onSend, onReact }) {
   const reactions = reactionBar({ onReact }).el;
   const el = h('section', { class: 'panel glass chat', 'aria-labelledby': 'chat-title' },
     h('h2', { class: 'panel__title', id: 'chat-title' }, 'Chat'),
-    empty, log, form,
-    h('p', { class: 'chat__react-label muted', 'aria-hidden': 'true' }, 'Oder reagiere:'),
+    empty, log, withInput ? form : null,
+    h('p', { class: 'chat__react-label muted', 'aria-hidden': 'true' }, withInput ? 'Oder reagiere:' : 'Reagiere:'),
     reactions);
   sync();
 

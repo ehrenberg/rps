@@ -1,4 +1,4 @@
-// E2E Lobby-Chat im Turnier: Nachrichten und Reaktionen kommen an, kein HTML, Chat weg nach dem Start.
+// E2E Turnier-Chat: Nachrichten und Reaktionen kommen an, kein HTML, Chat bleibt nach dem Start im Turnierbaum.
 // Braucht den laufenden Server (npm run up). Basis-URL: RPS_BASE_URL. SHOTS_DIR: optional Screenshots.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ async function say(page, text) {
   await page.waitForFunction(() => document.querySelector('.chat__input').value === '', null, { timeout: TIMEOUT });
 }
 
-test('Turnier-Lobby: Chat mit Emoji-Reaktionen, verschwindet beim Start', async () => {
+test('Turnier: Chat mit Emoji-Reaktionen in Lobby und Turnierbaum', async () => {
   const players = [await newPlayer(browser, DESKTOP), await newPlayer(browser, MOBILE), await newPlayer(browser, MOBILE)];
   const [A, B, C] = players.map((p) => p.page);
   const code = await createRoom(A, 'tournament', 'Anna');
@@ -46,8 +46,12 @@ test('Turnier-Lobby: Chat mit Emoji-Reaktionen, verschwindet beim Start', async 
   await shot(A, 'lobby-chat-desktop');
 
   await A.click('.lobby__status .btn--primary');
-  await B.waitForSelector('.screen--bracket, .arena', { timeout: TIMEOUT });
-  assert.equal(await B.$('.chat'), null, 'nach dem Start kein Lobby-Chat mehr');
+  // Wer ein Freilos hat, landet im Baum und chattet dort weiter; der Verlauf bleibt
+  const inTree = await Promise.any(players.map(async (p) => { await p.page.waitForSelector('.screen--bracket', { timeout: TIMEOUT }); return p.page; }));
+  assert.equal(await inTree.$$eval('.chat__msg', (l) => l.length), 2, 'Verlauf aus der Lobby bleibt');
+  assert.match(await inTree.textContent('.bbyes'), /kampflos weiter/);
+  await say(inTree, 'Viel Glück euch!');
+  await shot(inTree, 'bracket-chat-375');
 
   for (const p of players) assert.deepEqual(p.problems, [], 'keine Konsolenfehler');
 });

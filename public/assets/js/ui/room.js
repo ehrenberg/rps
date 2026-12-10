@@ -9,7 +9,7 @@ import { bracketView } from './bracket-view.js';
 import { mountArena } from './arena-screen.js';
 import { api, createPoller, createRoomSession, RECONNECT_TEXT, HTTP, StateHandlerError } from '../net.js';
 import { createOnlineOpponent, newReactions, maxReactionId } from '../online-opponent.js';
-import { tournamentRole, roundTitle, tournamentKey } from '../bracket.js';
+import { tournamentRole, roundName, tournamentKey } from '../bracket.js';
 import { decideRoute, leaveClearsSession, myRunningMatch } from '../room-flow.js';
 import { summaryFromState } from '../rooms.js';
 import { VARIANT_NAMES } from '../rules.js';
@@ -105,7 +105,7 @@ export function render({ params, settings, announce, navigate, onHiddenEvent = n
     const roundIdx = (state.bracket ?? []).findIndex((r) => r.includes(matchId));
     const modeLabel = kind === 'duel'
       ? `Online · ${VARIANT_NAMES[state.variant]} · Best of ${state.bestOf}`
-      : `${roundTitle(roundIdx, state.bracket.length)} · Best of ${state.bestOf}`; // Turnierrunde nur hier
+      : `${roundName(state, roundIdx)} · Best of ${state.bestOf}`; // Turnierrunde nur hier
     const arena = mountArena({
       adapter, settings, announce, modeLabel,
       myName: state.players.find((p) => p.id === creds.me)?.name,
@@ -140,6 +140,7 @@ export function render({ params, settings, announce, navigate, onHiddenEvent = n
     const v = bracketView({
       state, me: creds.me,
       onReact: (emoji) => act('react', { emoji }),
+      onChat: sendChat,
       onRestart: () => act('start'),
       onPlay: () => { dismissedMatch = null; route(lastState); },
       onLeave: leaveRoom,
@@ -177,7 +178,7 @@ export function render({ params, settings, announce, navigate, onHiddenEvent = n
     const self = state.players?.find((p) => p.id === me);
     const host = state.players?.find((p) => p.id === state.host)?.name ?? null;
     const stage = state.type === 'tournament' && state.status === 'running' && state.round && state.bracket?.length
-      ? roundTitle(state.round - 1, state.bracket.length) : null;
+      ? roundName(state, state.round - 1) : null;
     const hidden = document.visibilityState === 'hidden';
     let top = null;
     session.store.update(code, (e) => {

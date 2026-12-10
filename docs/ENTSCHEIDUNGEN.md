@@ -156,6 +156,15 @@ Nach einem Deploy zeigte ein normales Neuladen noch bis zu 1 h die alte Version,
 Der Browser fragt jedes Mal per ETag/Last-Modified nach, unveränderte Dateien kommen als `304` ohne Inhalt.
 Kostet ein paar kleine Anfragen pro Seitenaufruf, dafür ist jeder Deploy sofort sichtbar. Kein Build-Schritt nötig.
 
+### 2026-12-10 – Turnier-Chat auch im Turnierbaum, Baum verständlicher
+**Entscheidung (Basti):** Der Chat bleibt nach dem Start erhalten und ist im Turnierbaum weiter nutzbar
+(ersetzt dort die einzelne Reaktionsleiste). Er wird nicht mehr beim Start geleert, sondern verschwindet mit dem
+Raum (24 h nach Turnierende bzw. nach den Ruhefristen). Grenzen wie bisher (200 Zeichen, 1 pro 2 s, letzte 50).
+Baum: Freilose erscheinen nicht mehr als „Spiel gegen Freilos“, sondern als Liste „kampflos weiter“; nur echte
+Spiele werden nummeriert; eine erste Runde mit Freilosen heißt „Vorrunde“; Siege ohne normales Ergebnis werden
+erklärt (nicht rechtzeitig aufgedeckt / zu lange weg / verlassen). Unter 40 rem stehen die Runden untereinander
+statt seitlich scrollbar nebeneinander.
+
 ### 2026-12-10 – Doch echtes Web-Push (Entscheidung Basti)
 Ohne Web-Push kam auf dem Handy nichts an: Android friert die Seite ein, sobald der Browser im Hintergrund ist
 oder der Bildschirm aus geht. Deshalb jetzt Web-Push nach RFC 8030/8291/8292, **ohne Bibliothek** (`src/push.php`:

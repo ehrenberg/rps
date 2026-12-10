@@ -51,6 +51,7 @@ Jede Phase endet mit etwas Spielbarem. Abnahme jeweils im Browser (Desktop + Han
 
 ## Wünsche nach dem Livegang
 - [x] Lobby-Chat im Turnier mit Emoji-Reaktionen (`chat`, E2E `tests/e2e/chat.test.mjs`)
+- [x] Chat auch im Turnierbaum; Baum verständlicher (Freilose als Liste, Vorrunde, Hinweis bei Sieg ohne Ergebnis, mobil untereinander)
 
 ## Querschnitt (Qualität)
 - [x] Docker-Entwicklungsumgebung (Apache + PHP 8.1 wie Netcup)
